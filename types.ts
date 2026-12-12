@@ -781,6 +781,11 @@ export interface WeeklyReport {
 }
 
 export type MonthlyReportSectionId =
+  | 'business'
+  | 'marketing'
+  | 'health'
+  | 'next_month'
+  // Legacy ids retained for backward compatibility with historical reports.
   | 'performance'
   | 'mom'
   | 'campaigns'
@@ -820,14 +825,30 @@ export interface MonthlyReport {
   endDate?: string;
   createdAt?: string;
 
-  // 1. ملخص الأداء | Monthly Performance
-  totalSpent?: number;
+  // Simplified monthly business snapshot (sourced from Client Daily Reports)
+  totalSpent?: number; // Legacy only.
   totalOrders?: number;
+  totalItems?: number;
   totalRevenue?: number;
-  roas?: number;
-  cpa?: string;
+  cancelledOrders?: number;
+  returnsCount?: number;
+  topSalesPlatform?: string;
+  roas?: number; // Legacy only.
+  cpa?: string; // Legacy only.
   aov?: string;
-  conversionRate?: string;
+  conversionRate?: string; // Legacy only.
+
+  // Simplified 4-section monthly report
+  businessPerformanceSummary?: string;
+  adsPerformanceSummary?: string;
+  organicPerformanceSummary?: string;
+  bestCampaignCreative?: string;
+  productInsight?: string;
+  customerSalesInsights?: string;
+  operationalIssues?: string;
+  whatNeedsImprovement?: string;
+  topPriorities?: string;
+  nextMonthChanges?: string;
 
   // 2. مقارنة بالشهر السابق | Month-over-Month
   spendChange?: string;

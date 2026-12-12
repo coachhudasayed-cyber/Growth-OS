@@ -1346,8 +1346,10 @@ export async function exportMonthlyReportToPDF(
 ) {
   const host = createPdfStagingHost();
   const displayBrand = brandName || 'البراند';
-  const periodText = rep.month ? `شهر ${rep.month}` : (rep.startDate ? `من ${rep.startDate} إلى ${rep.endDate || ''}` : 'التقرير الشهري');
-  const docTitle = rep.title ? `${rep.title} (${periodText})` : `التقرير الشهري الشامل - ${periodText}`;
+  const periodText = rep.month
+    ? 'شهر ' + rep.month
+    : (rep.startDate ? 'من ' + rep.startDate + ' إلى ' + (rep.endDate || '') : 'التقرير الشهري');
+  const docTitle = rep.title ? rep.title + ' (' + periodText + ')' : 'Monthly Report - ' + periodText;
 
   const pages: HTMLElement[] = [];
   const createPage = () => {
@@ -1356,445 +1358,78 @@ export async function exportMonthlyReportToPDF(
     return { page, body };
   };
 
-  const revenueVal = rep.totalRevenue || 0;
-  const ordersVal = rep.totalOrders || 0;
+  const businessBlock = document.createElement('div');
+  businessBlock.style.marginBottom = '12px';
+  businessBlock.innerHTML =
+    '<div style="background:#F9F8F6;border:1px solid #E5E5E0;border-radius:8px;padding:8px 10px;font-size:11px;font-weight:900;color:#2D2D2A;margin-bottom:7px;font-family:Cairo,sans-serif;">' +
+      '1. MONTHLY BUSINESS PERFORMANCE' +
+    '</div>' +
+    '<table style="width:100%;border-collapse:separate;border-spacing:5px;direction:rtl;font-size:9px;">' +
+      '<tr>' +
+        '<td style="background:#fff;border:1px solid #E5E5E0;border-radius:8px;padding:7px;text-align:center;"><span style="color:#8E8E85;display:block;">Orders</span><strong>' + String(rep.totalOrders ?? '—') + '</strong></td>' +
+        '<td style="background:#fff;border:1px solid #E5E5E0;border-radius:8px;padding:7px;text-align:center;"><span style="color:#8E8E85;display:block;">Items</span><strong>' + String(rep.totalItems ?? '—') + '</strong></td>' +
+        '<td style="background:#fff;border:1px solid #E5E5E0;border-radius:8px;padding:7px;text-align:center;"><span style="color:#8E8E85;display:block;">Sales</span><strong>' + (rep.totalRevenue || 0).toLocaleString() + ' EGP</strong></td>' +
+        '<td style="background:#fff;border:1px solid #E5E5E0;border-radius:8px;padding:7px;text-align:center;"><span style="color:#8E8E85;display:block;">AOV</span><strong>' + (rep.aov ? escapeHtml(rep.aov) + ' EGP' : '—') + '</strong></td>' +
+      '</tr>' +
+      '<tr>' +
+        '<td style="background:#fff;border:1px solid #E5E5E0;border-radius:8px;padding:7px;text-align:center;"><span style="color:#8E8E85;display:block;">Cancelled</span><strong>' + String(rep.cancelledOrders ?? '—') + '</strong></td>' +
+        '<td style="background:#fff;border:1px solid #E5E5E0;border-radius:8px;padding:7px;text-align:center;"><span style="color:#8E8E85;display:block;">Returns</span><strong>' + String(rep.returnsCount ?? '—') + '</strong></td>' +
+        '<td colspan="2" style="background:#fff;border:1px solid #E5E5E0;border-radius:8px;padding:7px;text-align:center;"><span style="color:#8E8E85;display:block;">Top Platform</span><strong>' + escapeHtml(rep.topSalesPlatform || '—') + '</strong></td>' +
+      '</tr>' +
+    '</table>';
+  appendBlockToPages(pages, createPage, businessBlock);
 
-  // 1. ملخص الأداء | Monthly Performance
-  const statsBlock = document.createElement('div');
-  statsBlock.style.marginBottom = '12px';
-  statsBlock.innerHTML = `
-    <div style="background-color: rgba(90, 90, 64, 0.1); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(90, 90, 64, 0.2); font-weight: 800; font-size: 12px; color: #2D2D2A; margin-bottom: 8px; font-family: 'Cairo', sans-serif;">
-      📊 1. ملخص الأداء | Monthly Performance
-    </div>
-    <table style="width: 100%; border-collapse: separate; border-spacing: 6px; margin-bottom: 6px; direction: rtl;">
-      <tr>
-        <td style="width: 25%; background-color: #F9F8F6; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; text-align: center; vertical-align: top;">
-          <span style="font-size: 9px; color: #8E8E85; font-weight: 700; display: block; margin-bottom: 2px;">إجمالي الإنفاق (EGP)</span>
-          <div style="font-size: 12px; font-weight: 900; color: #be123c;">${(rep.totalSpent || 0).toLocaleString()} EGP</div>
-        </td>
-        <td style="width: 25%; background-color: #F9F8F6; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; text-align: center; vertical-align: top;">
-          <span style="font-size: 9px; color: #8E8E85; font-weight: 700; display: block; margin-bottom: 2px;">إجمالي الطلبات</span>
-          <div style="font-size: 12px; font-weight: 900; color: #5A5A40;">${ordersVal} طلب</div>
-        </td>
-        <td style="width: 25%; background-color: #F9F8F6; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; text-align: center; vertical-align: top;">
-          <span style="font-size: 9px; color: #8E8E85; font-weight: 700; display: block; margin-bottom: 2px;">إجمالي المبيعات (EGP)</span>
-          <div style="font-size: 12px; font-weight: 900; color: #047857;">${revenueVal.toLocaleString()} EGP</div>
-        </td>
-        <td style="width: 25%; background-color: #F9F8F6; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; text-align: center; vertical-align: top;">
-          <span style="font-size: 9px; color: #8E8E85; font-weight: 700; display: block; margin-bottom: 2px;">العائد (ROAS)</span>
-          <div style="font-size: 12px; font-weight: 900; color: #92400e;">${rep.roas || 0}x</div>
-        </td>
-      </tr>
-    </table>
-    <table style="width: 100%; border-collapse: separate; border-spacing: 6px; margin-bottom: 6px; direction: rtl;">
-      <tr>
-        <td style="width: 33.33%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; text-align: center; vertical-align: top;">
-          <span style="font-size: 9px; color: #8E8E85; font-weight: 700; display: block; margin-bottom: 2px;">تكلفة الطلب (CPA)</span>
-          <div style="font-size: 11px; font-weight: 800; color: #2D2D2A;">${rep.cpa || '-'}</div>
-        </td>
-        <td style="width: 33.33%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; text-align: center; vertical-align: top;">
-          <span style="font-size: 9px; color: #8E8E85; font-weight: 700; display: block; margin-bottom: 2px;">متوسط قيمة الطلب (AOV)</span>
-          <div style="font-size: 11px; font-weight: 800; color: #2D2D2A;">${rep.aov || '-'}</div>
-        </td>
-        <td style="width: 33.33%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; text-align: center; vertical-align: top;">
-          <span style="font-size: 9px; color: #8E8E85; font-weight: 700; display: block; margin-bottom: 2px;">معدل التحويل (Conversion Rate)</span>
-          <div style="font-size: 11px; font-weight: 800; color: #4338ca;">${rep.conversionRate || '-'}</div>
-        </td>
-      </tr>
-    </table>
-  `;
-  appendBlockToPages(pages, createPage, statsBlock);
+  const sectionTitles: Record<string, string> = {
+    business: '1. MONTHLY BUSINESS PERFORMANCE',
+    marketing: '2. MARKETING PERFORMANCE',
+    health: '3. MONTHLY INSIGHTS & BRAND HEALTH',
+    next_month: '4. MONTHLY SUMMARY & NEXT MONTH ACTIONS',
+    performance: 'Monthly Performance',
+    mom: 'Month-over-Month',
+    campaigns: 'Campaign Performance',
+    creatives: 'Creative Performance',
+    products: 'Product Performance',
+    insights: 'Customer & Sales Insights',
+    learnings: 'Key Learnings',
+    growth: 'Growth Opportunities',
+    strategy: 'Next Month Strategy',
+    evaluation: 'Monthly Evaluation'
+  };
 
-  // 2. مقارنة بالشهر السابق | Month-over-Month
-  if (rep.spendChange || rep.ordersChange || rep.revenueChange || rep.roasChange || rep.cpaChange || rep.aovChange) {
-    const momBlock = document.createElement('div');
-    momBlock.style.marginBottom = '12px';
-    momBlock.innerHTML = `
-      <div style="background-color: rgba(59, 130, 246, 0.1); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(59, 130, 246, 0.2); font-weight: 800; font-size: 12px; color: #1e40af; margin-bottom: 8px; font-family: 'Cairo', sans-serif;">
-        📈 2. مقارنة بالشهر السابق | Month-over-Month
-      </div>
-      <table style="width: 100%; border-collapse: separate; border-spacing: 6px; font-size: 10px; direction: rtl;">
-        <tr>
-          ${rep.spendChange ? `
-            <td style="width: 33.33%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-              <span style="font-weight: 800; color: #8E8E85; display: block; margin-bottom: 2px;">مقارنة الإنفاق:</span>
-              <p style="font-weight: 800; color: #2D2D2A; margin: 0;">${rep.spendChange}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-          ${rep.ordersChange ? `
-            <td style="width: 33.33%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-              <span style="font-weight: 800; color: #8E8E85; display: block; margin-bottom: 2px;">مقارنة الطلبات:</span>
-              <p style="font-weight: 800; color: #2D2D2A; margin: 0;">${rep.ordersChange}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-          ${rep.revenueChange ? `
-            <td style="width: 33.33%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-              <span style="font-weight: 800; color: #8E8E85; display: block; margin-bottom: 2px;">مقارنة المبيعات:</span>
-              <p style="font-weight: 800; color: #2D2D2A; margin: 0;">${rep.revenueChange}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-        </tr>
-        <tr>
-          ${rep.roasChange ? `
-            <td style="width: 33.33%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-              <span style="font-weight: 800; color: #8E8E85; display: block; margin-bottom: 2px;">مقارنة ROAS:</span>
-              <p style="font-weight: 800; color: #2D2D2A; margin: 0;">${rep.roasChange}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-          ${rep.cpaChange ? `
-            <td style="width: 33.33%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-              <span style="font-weight: 800; color: #8E8E85; display: block; margin-bottom: 2px;">مقارنة CPA:</span>
-              <p style="font-weight: 800; color: #2D2D2A; margin: 0;">${rep.cpaChange}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-          ${rep.aovChange ? `
-            <td style="width: 33.33%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-              <span style="font-weight: 800; color: #8E8E85; display: block; margin-bottom: 2px;">مقارنة AOV:</span>
-              <p style="font-weight: 800; color: #2D2D2A; margin: 0;">${rep.aovChange}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-        </tr>
-      </table>
-    `;
-    appendBlockToPages(pages, createPage, momBlock);
-  }
+  const answers = (rep.questionsList || []).filter(item => {
+    if (typeof item.answer === 'number') return Number.isFinite(item.answer);
+    return String(item.answer ?? '').trim().length > 0;
+  });
 
-  // 3. أداء الحملات | Campaign Performance
-  if (rep.bestCampaign || rep.weakestCampaign || rep.improvingCampaigns || rep.decliningCampaigns) {
-    const campaignBlock = document.createElement('div');
-    campaignBlock.style.marginBottom = '12px';
-    campaignBlock.innerHTML = `
-      <div style="background-color: rgba(16, 185, 129, 0.1); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(16, 185, 129, 0.2); font-weight: 800; font-size: 12px; color: #065f46; margin-bottom: 8px; font-family: 'Cairo', sans-serif;">
-        🎯 3. أداء الحملات | Campaign Performance
-      </div>
-      <table style="width: 100%; border-collapse: separate; border-spacing: 6px; font-size: 10px; direction: rtl;">
-        ${(rep.bestCampaign || rep.weakestCampaign) ? `
-          <tr>
-            ${rep.bestCampaign ? `
-              <td style="width: 50%; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 8px; border-radius: 8px; vertical-align: top;">
-                <span style="font-weight: 800; color: #065f46; display: block; margin-bottom: 3px;">🟢 أفضل حملة وسبب النجاح:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.bestCampaign}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-            ${rep.weakestCampaign ? `
-              <td style="width: 50%; background-color: #fff1f2; border: 1px solid #fecdd3; padding: 8px; border-radius: 8px; vertical-align: top;">
-                <span style="font-weight: 800; color: #9f1239; display: block; margin-bottom: 3px;">🔴 أضعف حملة وسبب الضعف:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.weakestCampaign}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-          </tr>
-        ` : ''}
-        ${(rep.improvingCampaigns || rep.decliningCampaigns) ? `
-          <tr>
-            ${rep.improvingCampaigns ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #047857; display: block; margin-bottom: 3px;">الحملات التي تحسنت:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.improvingCampaigns}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-            ${rep.decliningCampaigns ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #b45309; display: block; margin-bottom: 3px;">الحملات التي تراجعت:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.decliningCampaigns}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-          </tr>
-        ` : ''}
-      </table>
-    `;
-    appendBlockToPages(pages, createPage, campaignBlock);
-  }
+  const sectionIds = Array.from(new Set(answers.map(item => String(item.sectionId || 'business'))));
 
-  // 4. أداء المحتوى والإعلانات | Creative Performance
-  if (rep.bestCreative || rep.bestHook || rep.bestMarketingAngle || rep.bestContentFormat || rep.creativesNeedRefresh) {
-    const creativeBlock = document.createElement('div');
-    creativeBlock.style.marginBottom = '12px';
-    creativeBlock.innerHTML = `
-      <div style="background-color: rgba(147, 51, 234, 0.1); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(147, 51, 234, 0.2); font-weight: 800; font-size: 12px; color: #6b21a8; margin-bottom: 8px; font-family: 'Cairo', sans-serif;">
-        🎨 4. أداء المحتوى والإعلانات | Creative Performance
-      </div>
-      <table style="width: 100%; border-collapse: separate; border-spacing: 6px; font-size: 10px; direction: rtl;">
-        ${(rep.bestCreative || rep.bestHook) ? `
-          <tr>
-            ${rep.bestCreative ? `
-              <td style="width: 50%; background-color: #faf5ff; border: 1px solid #e9d5ff; padding: 8px; border-radius: 8px; vertical-align: top;">
-                <span style="font-weight: 800; color: #6b21a8; display: block; margin-bottom: 3px;">🌟 أفضل إعلان حقق نتائج:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.bestCreative}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-            ${rep.bestHook ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #5A5A40; display: block; margin-bottom: 3px;">🪝 أفضل هوك (Hook):</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.bestHook}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-          </tr>
-        ` : ''}
-        ${(rep.bestMarketingAngle || rep.bestContentFormat) ? `
-          <tr>
-            ${rep.bestMarketingAngle ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #5A5A40; display: block; margin-bottom: 3px;">📐 أفضل زاوية تسويقية:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.bestMarketingAngle}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-            ${rep.bestContentFormat ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #5A5A40; display: block; margin-bottom: 3px;">📱 أفضل فورمات محتوى:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.bestContentFormat}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-          </tr>
-        ` : ''}
-        ${rep.creativesNeedRefresh ? `
-          <tr>
-            <td colspan="2" style="background-color: #fff1f2; border: 1px solid #fecdd3; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #9f1239; display: block; margin-bottom: 3px;">🔄 إعلانات محتاجة تغيير (Refresh):</span>
-              <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.creativesNeedRefresh}</p>
-            </td>
-          </tr>
-        ` : ''}
-      </table>
-    `;
-    appendBlockToPages(pages, createPage, creativeBlock);
-  }
+  sectionIds.forEach(sectionId => {
+    const sectionAnswers = answers.filter(item => String(item.sectionId || 'business') === sectionId);
+    if (sectionId === 'business' && sectionAnswers.length === 0) return;
 
-  // 5. أداء المنتجات | Product Performance
-  if (rep.topPerformingProducts || rep.lowPerformingProducts || rep.growthOpportunityProducts) {
-    const productBlock = document.createElement('div');
-    productBlock.style.marginBottom = '12px';
-    productBlock.innerHTML = `
-      <div style="background-color: rgba(234, 88, 12, 0.1); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(234, 88, 12, 0.2); font-weight: 800; font-size: 12px; color: #c2410c; margin-bottom: 8px; font-family: 'Cairo', sans-serif;">
-        📦 5. أداء المنتجات | Product Performance
-      </div>
-      <table style="width: 100%; border-collapse: separate; border-spacing: 6px; font-size: 10px; direction: rtl;">
-        <tr>
-          ${rep.topPerformingProducts ? `
-            <td style="width: 33.33%; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #065f46; display: block; margin-bottom: 3px;">🏆 أفضل المنتجات مبيعاً:</span>
-              <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.topPerformingProducts}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-          ${rep.lowPerformingProducts ? `
-            <td style="width: 33.33%; background-color: #fff1f2; border: 1px solid #fecdd3; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #9f1239; display: block; margin-bottom: 3px;">⚠️ منتجات أداؤها ضعيف:</span>
-              <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.lowPerformingProducts}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-          ${rep.growthOpportunityProducts ? `
-            <td style="width: 33.33%; background-color: #eff6ff; border: 1px solid #bfdbfe; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #1e40af; display: block; margin-bottom: 3px;">🚀 منتجات فيها فرصة نمو:</span>
-              <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.growthOpportunityProducts}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-        </tr>
-      </table>
-    `;
-    appendBlockToPages(pages, createPage, productBlock);
-  }
+    const block = document.createElement('div');
+    block.style.marginBottom = '12px';
 
-  // 6. ملاحظات العملاء والمبيعات | Customer & Sales Insights
-  if (rep.topCustomerObjections || rep.keySalesInsights || rep.pricingShippingStockIssues) {
-    const customerBlock = document.createElement('div');
-    customerBlock.style.marginBottom = '12px';
-    customerBlock.innerHTML = `
-      <div style="background-color: rgba(14, 165, 233, 0.1); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(14, 165, 233, 0.2); font-weight: 800; font-size: 12px; color: #0369a1; margin-bottom: 8px; font-family: 'Cairo', sans-serif;">
-        💬 6. ملاحظات العملاء والمبيعات | Customer & Sales Insights
-      </div>
-      <table style="width: 100%; border-collapse: separate; border-spacing: 6px; font-size: 10px; direction: rtl;">
-        ${(rep.topCustomerObjections || rep.keySalesInsights) ? `
-          <tr>
-            ${rep.topCustomerObjections ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #be123c; display: block; margin-bottom: 3px;">🚫 أهم اعتراضات العملاء:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.topCustomerObjections}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-            ${rep.keySalesInsights ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #047857; display: block; margin-bottom: 3px;">📞 ملاحظات فريق المبيعات:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.keySalesInsights}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-          </tr>
-        ` : ''}
-        ${rep.pricingShippingStockIssues ? `
-          <tr>
-            <td colspan="2" style="background-color: #fff7ed; border: 1px solid #fed7aa; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #c2410c; display: block; margin-bottom: 3px;">📦 مشاكل التسعير / الشحن / المخزون:</span>
-              <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.pricingShippingStockIssues}</p>
-            </td>
-          </tr>
-        ` : ''}
-      </table>
-    `;
-    appendBlockToPages(pages, createPage, customerBlock);
-  }
+    const rows = sectionAnswers.map(item =>
+      '<div data-pdf-block style="background:#fff;border:1px solid #E5E5E0;border-radius:8px;padding:9px 10px;margin-bottom:6px;">' +
+        '<div style="font-size:9px;color:#8E8E85;font-weight:800;margin-bottom:3px;">' + linkifyPdfText(item.question) + '</div>' +
+        '<div style="font-size:10px;color:#2D2D2A;font-weight:700;line-height:1.5;white-space:pre-wrap;">' + linkifyPdfText(item.answer) + '</div>' +
+      '</div>'
+    ).join('');
 
-  // 7. أهم ما تعلمناه | Key Learnings
-  if (rep.whatWorked || rep.whatDidntWork || rep.keyInsight) {
-    const learningsBlock = document.createElement('div');
-    learningsBlock.style.marginBottom = '12px';
-    learningsBlock.innerHTML = `
-      <div style="background-color: rgba(245, 158, 11, 0.1); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(245, 158, 11, 0.2); font-weight: 800; font-size: 12px; color: #92400e; margin-bottom: 8px; font-family: 'Cairo', sans-serif;">
-        🧠 7. أهم ما تعلمناه هذا الشهر | Key Learnings
-      </div>
-      <table style="width: 100%; border-collapse: separate; border-spacing: 6px; font-size: 10px; direction: rtl;">
-        <tr>
-          ${rep.whatWorked ? `
-            <td style="width: 50%; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #065f46; display: block; margin-bottom: 3px;">✅ إيه اللي اشتغل كويس؟</span>
-              <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.whatWorked}</p>
-            </td>
-          ` : '<td style="width: 50%;"></td>'}
-          ${rep.whatDidntWork ? `
-            <td style="width: 50%; background-color: #fff1f2; border: 1px solid #fecdd3; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #9f1239; display: block; margin-bottom: 3px;">❌ إيه اللي منفعش؟</span>
-              <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.whatDidntWork}</p>
-            </td>
-          ` : '<td style="width: 50%;"></td>'}
-        </tr>
-        ${rep.keyInsight ? `
-          <tr>
-            <td colspan="2" style="background-color: #fdf4ff; border: 1px solid #f5d0fe; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #86198f; display: block; margin-bottom: 3px;">💡 أهم استنتاج من بيانات الشهر:</span>
-              <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.keyInsight}</p>
-            </td>
-          </tr>
-        ` : ''}
-      </table>
-    `;
-    appendBlockToPages(pages, createPage, learningsBlock);
-  }
+    block.innerHTML =
+      '<div style="background:#F9F8F6;border:1px solid #E5E5E0;border-radius:8px;padding:8px 10px;font-size:11px;font-weight:900;color:#2D2D2A;margin-bottom:7px;font-family:Cairo,sans-serif;">' +
+        escapeHtml(sectionTitles[sectionId] || sectionId) +
+      '</div>' +
+      rows;
 
-  // 8. فرص النمو | Growth Opportunities
-  if (rep.biggestGrowthOpportunity || rep.biggestGrowthChallenge || rep.salesGrowthOpportunity) {
-    const growthBlock = document.createElement('div');
-    growthBlock.style.marginBottom = '12px';
-    growthBlock.innerHTML = `
-      <div style="background-color: rgba(16, 185, 129, 0.1); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(16, 185, 129, 0.2); font-weight: 800; font-size: 12px; color: #065f46; margin-bottom: 8px; font-family: 'Cairo', sans-serif;">
-        🚀 8. فرص النمو | Growth Opportunities
-      </div>
-      <table style="width: 100%; border-collapse: separate; border-spacing: 6px; font-size: 10px; direction: rtl;">
-        <tr>
-          ${rep.biggestGrowthOpportunity ? `
-            <td style="width: 33.33%; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #065f46; display: block; margin-bottom: 3px;">🌟 أكبر فرصة لزيادة المبيعات:</span>
-              <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.biggestGrowthOpportunity}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-          ${rep.biggestGrowthChallenge ? `
-            <td style="width: 33.33%; background-color: #fff1f2; border: 1px solid #fecdd3; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #9f1239; display: block; margin-bottom: 3px;">🚧 أكبر معوق للنمو حالياً:</span>
-              <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.biggestGrowthChallenge}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-          ${rep.salesGrowthOpportunity ? `
-            <td style="width: 33.33%; background-color: #eff6ff; border: 1px solid #bfdbfe; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #1e40af; display: block; margin-bottom: 3px;">📈 فرصة التوسع والمبيعات:</span>
-              <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.salesGrowthOpportunity}</p>
-            </td>
-          ` : '<td style="width: 33.33%;"></td>'}
-        </tr>
-      </table>
-    `;
-    appendBlockToPages(pages, createPage, growthBlock);
-  }
-
-  // 9. خطة الشهر القادم | Next Month Strategy
-  if (rep.mainGoal || rep.targetRevenueOrders || rep.targetCpaRoas || rep.advertisingStrategy || rep.contentStrategy || rep.newTests || rep.clientActionRequired) {
-    const strategyBlock = document.createElement('div');
-    strategyBlock.style.marginBottom = '12px';
-    strategyBlock.innerHTML = `
-      <div style="background-color: rgba(200, 102, 43, 0.1); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(200, 102, 43, 0.2); font-weight: 800; font-size: 12px; color: #C8662B; margin-bottom: 8px; font-family: 'Cairo', sans-serif;">
-        🎯 9. خطة الشهر القادم | Next Month Strategy
-      </div>
-      <table style="width: 100%; border-collapse: separate; border-spacing: 6px; font-size: 10px; direction: rtl;">
-        ${rep.mainGoal ? `
-          <tr>
-            <td colspan="2" style="background-color: #fff7ed; border: 1px solid #fed7aa; padding: 8px; border-radius: 8px; vertical-align: top;">
-              <span style="font-weight: 800; color: #C8662B; display: block; margin-bottom: 3px;">🎯 الهدف الرئيسي للشهر القادم:</span>
-              <p style="color: #2D2D2A; font-weight: 800; margin: 0; line-height: 1.4;">${rep.mainGoal}</p>
-            </td>
-          </tr>
-        ` : ''}
-        ${(rep.targetRevenueOrders || rep.targetCpaRoas) ? `
-          <tr>
-            ${rep.targetRevenueOrders ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #5A5A40; display: block; margin-bottom: 3px;">المستهدف الرقمي (مبيعات / طلبات):</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.targetRevenueOrders}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-            ${rep.targetCpaRoas ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #5A5A40; display: block; margin-bottom: 3px;">مستهدف CPA و ROAS:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.targetCpaRoas}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-          </tr>
-        ` : ''}
-        ${(rep.advertisingStrategy || rep.contentStrategy) ? `
-          <tr>
-            ${rep.advertisingStrategy ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #1e40af; display: block; margin-bottom: 3px;">استراتيجية الحملات الإعلانية:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.advertisingStrategy}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-            ${rep.contentStrategy ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #6b21a8; display: block; margin-bottom: 3px;">استراتيجية المحتوى:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.contentStrategy}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-          </tr>
-        ` : ''}
-        ${(rep.newTests || rep.clientActionRequired) ? `
-          <tr>
-            ${rep.newTests ? `
-              <td style="width: 50%; background-color: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #E5E5E0; vertical-align: top;">
-                <span style="font-weight: 800; color: #065f46; display: block; margin-bottom: 3px;">اختبارات جديدة مقترحة:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.newTests}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-            ${rep.clientActionRequired ? `
-              <td style="width: 50%; background-color: #faf5ff; border: 1px solid #e9d5ff; padding: 8px; border-radius: 8px; vertical-align: top;">
-                <span style="font-weight: 800; color: #6b21a8; display: block; margin-bottom: 3px;">المطلوب من العميل:</span>
-                <p style="color: #2D2D2A; margin: 0; line-height: 1.4; white-space: pre-wrap;">${rep.clientActionRequired}</p>
-              </td>
-            ` : '<td style="width: 50%;"></td>'}
-          </tr>
-        ` : ''}
-      </table>
-    `;
-    appendBlockToPages(pages, createPage, strategyBlock);
-  }
-
-  // 10. التقييم الشهري | Monthly Growth Summary
-  if (rep.monthlyGrowthSummary) {
-    const growthSummaryBlock = document.createElement('div');
-    growthSummaryBlock.style.marginBottom = '12px';
-    growthSummaryBlock.innerHTML = `
-      <div style="background-color: rgba(147, 51, 234, 0.1); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(147, 51, 234, 0.2); font-weight: 800; font-size: 12px; color: #6b21a8; margin-bottom: 8px; font-family: 'Cairo', sans-serif;">
-        📊 10. التقييم الشهري | Monthly Growth Summary
-      </div>
-      <table style="width: 100%; border-collapse: separate; border-spacing: 6px; font-size: 10px; direction: rtl;">
-        <tr>
-          <td style="background-color: #faf5ff; border: 1px solid #e9d5ff; padding: 10px; border-radius: 8px; vertical-align: top;">
-            <span style="font-weight: 800; color: #6b21a8; display: block; margin-bottom: 4px;">ملخص مسار وتطور البراند (أين كان في البداية، ماذا تغير، وأهم القرارات للشهر القادم):</span>
-            <p style="color: #2D2D2A; margin: 0; line-height: 1.5; white-space: pre-wrap; font-weight: 600;">${rep.monthlyGrowthSummary}</p>
-          </td>
-        </tr>
-      </table>
-    `;
-    appendBlockToPages(pages, createPage, growthSummaryBlock);
-  }
+    appendBlockToPages(pages, createPage, block);
+  });
 
   updatePageNumbers(pages);
   const safeBrand = (displayBrand || 'Brand').replace(/[^a-zA-Z0-9أ-ي]/g, '_');
   const monthStr = rep.month || rep.startDate || 'Monthly';
-  await renderPagesToPDF(host, pages, `Monthly_Report_${safeBrand}_${monthStr}.pdf`);
+  await renderPagesToPDF(host, pages, 'Monthly_Report_' + safeBrand + '_' + monthStr + '.pdf');
 }
 
 /**

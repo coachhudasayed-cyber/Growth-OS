@@ -517,6 +517,7 @@ export const BrandPageView: React.FC<BrandPageViewProps> = ({
               <MonthlyReportsTab
                 reports={monthlyReports}
                 quarterlyReports={quarterlyReports}
+                clientDailyReports={clientDailyReports}
                 clientId={client.id}
                 brandName={client.brandName || client.name}
                 userRole={userRole}
