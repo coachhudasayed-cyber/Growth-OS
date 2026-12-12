@@ -129,11 +129,11 @@ const hasValue = (value: unknown) => {
   return String(value ?? '').trim().length > 0;
 };
 
-const getDailyOrders = (report: ClientDailyReport) => {
+const getDailyOrders = (report: ClientDailyReport): number | undefined => {
   if (typeof report.totalOrders === 'number' && Number.isFinite(report.totalOrders)) return report.totalOrders;
   if (typeof report.ordersCount === 'number' && Number.isFinite(report.ordersCount)) return report.ordersCount;
   const raw = String(report.ordersCount ?? '').trim();
-  return /^\d+$/.test(raw) ? Number(raw) : 0;
+  return /^\d+$/.test(raw) ? Number(raw) : undefined;
 };
 
 const getMonthlyPeriod = (month: string, startDate?: string, endDate?: string) => {
@@ -169,7 +169,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
 
   const clientReports = reports
     .filter(report => report.clientId === clientId)
-    .sort((a, b) => (b.month || '').localeCompare(a.month || ''));
+    .sort((a, b) => (b.endDate || b.month || '').localeCompare(a.endDate || a.month || ''));
 
   const [questions, setQuestions] = useSupabaseSetting<MonthlyReportQuestion[]>(
     'monthly_report_questions_simple_v3',
@@ -217,7 +217,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
   }, [clientDailyReports, clientId, startDate, endDate]);
 
   const businessSnapshot = useMemo(() => {
-    const totalOrders = selectedDailyReports.reduce((sum, report) => sum + getDailyOrders(report), 0);
+    const totalOrders = selectedDailyReports.reduce((sum, report) => sum + (getDailyOrders(report) ?? 0), 0);
     const totalItems = selectedDailyReports.reduce(
       (sum, report) => sum + (typeof report.totalItems === 'number' ? report.totalItems : 0),
       0
@@ -244,12 +244,12 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
     });
     const topPlatformEntry = Object.entries(platformTotals).sort((a, b) => b[1] - a[1])[0];
     return {
-      totalOrders,
-      totalItems,
-      totalRevenue,
-      aov: totalOrders > 0 ? totalRevenue / totalOrders : 0,
-      cancelledOrders,
-      returnsCount,
+      totalOrders: selectedDailyReports.every(r => getDailyOrders(r) !== undefined) && selectedDailyReports.length ? totalOrders : undefined,
+      totalItems: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.totalItems === 'number') ? totalItems : undefined,
+      totalRevenue: selectedDailyReports.length ? totalRevenue : undefined,
+      aov: totalOrders > 0 && selectedDailyReports.every(r => getDailyOrders(r) !== undefined) ? totalRevenue / totalOrders : undefined,
+      cancelledOrders: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.cancelledOrdersCount === 'number') ? cancelledOrders : undefined,
+      returnsCount: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.returnsCount === 'number') ? returnsCount : undefined,
       topSalesPlatform: topPlatformEntry ? topPlatformEntry[0] : '',
       reportCount: selectedDailyReports.length
     };
@@ -428,7 +428,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
       cancelledOrders: businessSnapshot.cancelledOrders,
       returnsCount: businessSnapshot.returnsCount,
       topSalesPlatform: businessSnapshot.topSalesPlatform || undefined,
-      aov: businessSnapshot.totalOrders > 0 ? businessSnapshot.aov.toFixed(2) : undefined,
+      aov: businessSnapshot.aov?.toFixed(2),
 
       keyInsight: getTextValue('keyInsight') || undefined,
       businessPerformanceSummary: getTextValue('businessPerformanceSummary') || undefined,
@@ -489,8 +489,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
       if (!searchable.includes(query)) return false;
     }
 
-    const reportStart = report.startDate || (report.month ? report.month + '-01' : '');
-    const reportEnd = report.endDate || (report.month ? report.month + '-31' : '');
+    const { start: reportStart, end: reportEnd } = getMonthlyPeriod(report.month, report.startDate, report.endDate);
     if (startDateFilter && reportEnd && reportEnd < startDateFilter) return false;
     if (endDateFilter && reportStart && reportStart > endDateFilter) return false;
     return true;
@@ -754,15 +753,15 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
                           {[
                             ['Orders', businessSnapshot.totalOrders],
                             ['Items', businessSnapshot.totalItems],
-                            ['Sales', businessSnapshot.totalRevenue.toLocaleString() + ' EGP'],
-                            ['AOV', businessSnapshot.totalOrders > 0 ? businessSnapshot.aov.toFixed(2) + ' EGP' : '—'],
+                            ['Sales', businessSnapshot.totalRevenue !== undefined ? businessSnapshot.totalRevenue.toLocaleString() + ' EGP' : '—'],
+                            ['AOV', businessSnapshot.aov !== undefined ? businessSnapshot.aov.toFixed(2) + ' EGP' : '—'],
                             ['Cancelled', businessSnapshot.cancelledOrders],
                             ['Returns', businessSnapshot.returnsCount],
                             ['Top Platform', businessSnapshot.topSalesPlatform || '—']
                           ].map(([label, value]) => (
                             <div key={String(label)} className="bg-white border border-[#E5E5E0] rounded-xl p-2.5">
                               <span className="text-[9px] text-[#8E8E85] font-bold block">{label}</span>
-                              <span className="text-xs font-black text-[#2D2D2A] mt-1 block">{String(value)}</span>
+                              <span className="text-xs font-black text-[#2D2D2A] mt-1 block">{String(value ?? '—')}</span>
                             </div>
                           ))}
                         </div>
@@ -948,7 +947,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
                         {[
                           ['Orders', viewingReport.totalOrders ?? '—'],
                           ['Items', viewingReport.totalItems ?? '—'],
-                          ['Sales', (viewingReport.totalRevenue || 0).toLocaleString() + ' EGP'],
+                          ['Sales', viewingReport.totalRevenue !== undefined ? viewingReport.totalRevenue.toLocaleString() + ' EGP' : '—'],
                           ['AOV', viewingReport.aov ? viewingReport.aov + ' EGP' : '—'],
                           ['Cancelled', viewingReport.cancelledOrders ?? '—'],
                           ['Returns', viewingReport.returnsCount ?? '—'],
