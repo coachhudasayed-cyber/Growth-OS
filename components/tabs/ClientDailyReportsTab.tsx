@@ -339,16 +339,18 @@ export const ClientDailyReportsTab: React.FC<ClientDailyReportsTabProps> = ({
     ),
     0
   );
-  const dashboardAov = dashboardTotalOrders > 0 ? dashboardSales / dashboardTotalOrders : 0;
-  const dashboardItemsPerOrder = dashboardTotalOrders > 0 && reportsWithKnownItems > 0
-    ? dashboardTotalItems / dashboardTotalOrders
-    : null;
-  const cancellationRate = dashboardTotalOrders > 0
-    ? (dashboardCancelled / dashboardTotalOrders) * 100
-    : 0;
-  const returnRate = dashboardTotalOrders > 0 && reportsWithKnownReturns > 0
-    ? (dashboardReturns / dashboardTotalOrders) * 100
-    : null;
+  // Ratios only use comparable data; cancellation/return events can refer to earlier orders.
+  const dashboardAov = dashboardTotalOrders > 0 && reportsWithKnownOrders === periodReports.length
+    ? dashboardSales / dashboardTotalOrders : null;
+  const matchedItemsReports = periodReports.filter(r => getReportTotalItems(r) !== null && getReportTotalOrders(r) !== null);
+  const matchedOrders = matchedItemsReports.reduce((sum, r) => sum + (getReportTotalOrders(r) ?? 0), 0);
+  const dashboardItemsPerOrder = matchedOrders > 0
+    ? matchedItemsReports.reduce((sum, r) => sum + (getReportTotalItems(r) ?? 0), 0) / matchedOrders : null;
+  const platformMismatchCount = periodReports.filter(r => {
+    const total = getReportTotalOrders(r);
+    return total !== null && (r.platformOrders || []).length > 0 &&
+      (r.platformOrders || []).reduce((sum, p) => sum + (Number(p.orders) || 0), 0) !== total;
+  }).length;
 
   const platformTotals = periodReports.reduce(
     (totals: Record<string, number>, report: ClientDailyReport) => {
@@ -782,25 +784,21 @@ export const ClientDailyReportsTab: React.FC<ClientDailyReportsTabProps> = ({
           <div className="bg-[#F9F8F6] border border-[#E5E5E0] rounded-2xl p-3">
             <span className="text-[10px] text-[#8E8E85] font-bold">Average Order Value</span>
             <div className="text-xl font-black text-[#2D2D2A] mt-1">
-              {dashboardTotalOrders > 0 ? Math.round(dashboardAov).toLocaleString() : '—'}
-              {dashboardTotalOrders > 0 && <span className="text-[10px]"> EGP</span>}
+              {dashboardAov !== null ? dashboardAov.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+              {dashboardAov !== null && <span className="text-[10px]"> EGP</span>}
             </div>
           </div>
           <div className="bg-[#F9F8F6] border border-[#E5E5E0] rounded-2xl p-3">
             <span className="text-[10px] text-[#8E8E85] font-bold">Cancelled Orders</span>
             <div className="text-xl font-black text-rose-700 mt-1">{dashboardCancelled.toLocaleString()}</div>
-            {dashboardTotalOrders > 0 && (
-              <span className="text-[9px] text-[#8E8E85]">{cancellationRate.toFixed(1)}% of orders</span>
-            )}
+            
           </div>
           <div className="bg-[#F9F8F6] border border-[#E5E5E0] rounded-2xl p-3">
             <span className="text-[10px] text-[#8E8E85] font-bold">Returns</span>
             <div className="text-xl font-black text-rose-700 mt-1">
               {reportsWithKnownReturns > 0 ? dashboardReturns.toLocaleString() : '—'}
             </div>
-            {returnRate !== null && (
-              <span className="text-[9px] text-[#8E8E85]">{returnRate.toFixed(1)}% of orders</span>
-            )}
+            
           </div>
           <div className="bg-[#F9F8F6] border border-[#E5E5E0] rounded-2xl p-3">
             <span className="text-[10px] text-[#8E8E85] font-bold">Reports Submitted</span>
@@ -820,6 +818,7 @@ export const ClientDailyReportsTab: React.FC<ClientDailyReportsTabProps> = ({
                 </p>
               </div>
             </div>
+            {platformMismatchCount > 0 && <p className="text-[11px] text-amber-700">{platformMismatchCount} تقرير: توزيع المنصات لا يساوي إجمالي الأوردرات. راجع البيانات.</p>}
             {platformPerformance.length === 0 ? (
               <div className="text-[11px] text-[#8E8E85] py-6 text-center">
                 لا توجد بيانات منصات منظمة في الفترة المختارة.
@@ -831,7 +830,7 @@ export const ClientDailyReportsTab: React.FC<ClientDailyReportsTabProps> = ({
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-bold text-[#2D2D2A]">{item.platform}</span>
                       <span className="font-extrabold text-[#5A5A40]">
-                        {item.orders} ({dashboardTotalOrders > 0 ? Math.round((item.orders / dashboardTotalOrders) * 100) : 0}%)
+                        {item.orders} ({Math.round(item.orders / platformPerformance.reduce((sum, p) => sum + p.orders, 0) * 100)}% من الأوردرات الموزعة)
                       </span>
                     </div>
                     <div className="h-2 bg-white border border-[#E5E5E0] rounded-full overflow-hidden">
@@ -1199,7 +1198,7 @@ export const ClientDailyReportsTab: React.FC<ClientDailyReportsTabProps> = ({
                 <div>
                   <h4 className="text-xs font-extrabold text-[#2D2D2A]">أرقام اليوم الأساسية</h4>
                   <p className="text-[10px] text-[#8E8E85] mt-0.5">
-                    الأرقام دي هي اللي بتظهر تلقائيًا في Business Health Dashboard.
+                    الأرقام دي بتظهر زي ما اتسجلت؛ الإلغاءات والمرتجعات منفصلة ولا تُخصم تلقائيًا. خلي المبيعات والأوردرات على نفس أساس الحساب.
                   </p>
                 </div>
 
@@ -1268,7 +1267,7 @@ export const ClientDailyReportsTab: React.FC<ClientDailyReportsTabProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <span className="text-[10px] font-extrabold text-[#2D2D2A]">Orders by Platform</span>
-                      <p className="text-[9px] text-[#8E8E85]">مثال: Facebook 4 / Instagram 2</p>
+                      <p className="text-[9px] text-[#8E8E85]">مثال: Facebook 4 / Instagram 2 — مجموع التوزيع يساوي Total Orders</p>
                     </div>
                     <button
                       type="button"
@@ -1280,6 +1279,7 @@ export const ClientDailyReportsTab: React.FC<ClientDailyReportsTabProps> = ({
                   </div>
 
                   <div className="space-y-2">
+                    {platformOrders.some(p => p.platform.trim() && Number(p.orders) > 0) && platformOrders.filter(p => p.platform.trim()).reduce((sum, p) => sum + (Number(p.orders) || 0), 0) !== Number(totalOrdersInput) && <p className="text-[11px] text-amber-700">راجع إجمالي الأوردرات: مجموع المنصات مختلف.</p>}
                     {platformOrders.map((row, index) => (
                       <div key={row.id} className="grid grid-cols-[1fr_90px_32px] gap-2 items-center">
                         <input
