@@ -231,14 +231,14 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
       0
     );
     const returnsCount = selectedDailyReports.reduce(
-      (sum, report) => sum + (typeof report.returnsCount === 'number' ? report.returnsCount : 0),
+      (sum, report) => sum + (typeof report.returnsCount === 'number' && Number.isFinite(report.returnsCount) ? report.returnsCount : 0),
       0
     );
     const platformTotals: Record<string, number> = {};
     selectedDailyReports.forEach(report => {
       (report.platformOrders || []).forEach(item => {
         const platform = item.platform.trim();
-        if (!platform) return;
+        if (!platform || !(Number(item.orders) > 0)) return;
         platformTotals[platform] = (platformTotals[platform] || 0) + (Number(item.orders) || 0);
       });
     });
@@ -249,7 +249,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
       totalRevenue: selectedDailyReports.length ? totalRevenue : undefined,
       aov: totalOrders > 0 && selectedDailyReports.every(r => getDailyOrders(r) !== undefined) ? totalRevenue / totalOrders : undefined,
       cancelledOrders: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.cancelledOrdersCount === 'number') ? cancelledOrders : undefined,
-      returnsCount: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.returnsCount === 'number') ? returnsCount : undefined,
+      returnsCount: selectedDailyReports.some(r => typeof r.returnsCount === 'number' && Number.isFinite(r.returnsCount)) ? returnsCount : undefined,
       topSalesPlatform: topPlatformEntry ? topPlatformEntry[0] : '',
       reportCount: selectedDailyReports.length
     };
