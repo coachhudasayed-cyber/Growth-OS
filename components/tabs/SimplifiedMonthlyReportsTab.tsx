@@ -27,7 +27,7 @@ import {
 } from '../../types';
 import { QuarterlyReportsSubTab } from './QuarterlyReportsSubTab';
 import { ReportFilterBar, DateFilterPreset, getDateRangeFromPreset } from '../ReportFilterBar';
-import { formatLocalDate } from '../../lib/dateUtils';
+
 
 interface MonthlyReportsTabProps {
   reports?: MonthlyReport[];
@@ -63,128 +63,64 @@ export const MONTHLY_SECTIONS: MonthlySectionMeta[] = [
   },
   {
     id: 'health',
-    title: '3. MONTHLY INSIGHTS & BRAND HEALTH',
+    title: '3. KEY MONTHLY INSIGHTS',
     subtitle: 'المنتجات والعملاء والتشغيل وما نجح وما يحتاج تحسين'
   },
   {
     id: 'next_month',
-    title: '4. MONTHLY SUMMARY & NEXT MONTH ACTIONS',
+    title: '4. NEXT MONTH ACTIONS',
     subtitle: 'الخلاصة والهدف والأولويات والتغييرات للشهر القادم'
   }
 ];
 
 export const DEFAULT_MONTHLY_REPORT_QUESTIONS: MonthlyReportQuestion[] = [
   {
-    id: 'm_business_summary',
-    sectionId: 'business',
-    label: 'Business Performance Summary',
-    placeholder: 'هل أداء البراند هذا الشهر قوي / متوسط / ضعيف؟ وإيه أهم سبب؟',
-    type: 'textarea',
-    standardKey: 'businessPerformanceSummary'
+    "id": "m_business_summary",
+    "sectionId": "business",
+    "label": "Business Performance Summary",
+    "placeholder": "تقييم الأداء في سطرين: كويس، متوسط أو ضعيف؟ وإيه أهم سبب؟",
+    "standardKey": "businessPerformanceSummary",
+    "type": "textarea"
   },
   {
-    id: 'm_marketing_ads',
-    sectionId: 'marketing',
-    label: 'Ads Performance Summary',
-    placeholder: 'ملخص بسيط لأداء الإعلانات خلال الشهر بدون تكرار كل أرقام الـ Ads Dashboard...',
-    type: 'textarea',
-    standardKey: 'adsPerformanceSummary'
+    "id": "m_marketing_ads",
+    "sectionId": "marketing",
+    "label": "Ads Performance Summary",
+    "placeholder": "الصرف، الشراء حسب Meta، CPP، وأفضل كامبين أو كريتيف لو يستحق الذكر.",
+    "standardKey": "adsPerformanceSummary",
+    "type": "textarea"
   },
   {
-    id: 'm_marketing_organic',
-    sectionId: 'marketing',
-    label: 'Organic Content Performance',
-    placeholder: 'ملخص أداء المحتوى والنمو العضوي خلال الشهر...',
-    type: 'textarea',
-    standardKey: 'organicPerformanceSummary'
+    "id": "m_marketing_organic",
+    "sectionId": "marketing",
+    "label": "Content Performance",
+    "placeholder": "اتجاه الفيوز والفولورز وأهم فرق بين المنصات، للمحتوى ككل.",
+    "standardKey": "organicPerformanceSummary",
+    "type": "textarea"
   },
   {
-    id: 'm_marketing_best',
-    sectionId: 'marketing',
-    label: 'Best Performing Campaign / Creative',
-    placeholder: 'إيه أفضل Campaign أو Creative هذا الشهر وليه؟',
-    type: 'textarea',
-    standardKey: 'bestCampaignCreative'
+    "id": "m_health_key",
+    "sectionId": "health",
+    "label": "Key Insights",
+    "placeholder": "أهم ما أثر على المبيعات أو غير القرار: المنتج، العملاء، التشغيل، وما نجح أو يحتاج تحسين.",
+    "standardKey": "keyInsight",
+    "type": "textarea"
   },
   {
-    id: 'm_health_product',
-    sectionId: 'health',
-    label: 'Top Product / Product Insight',
-    placeholder: 'أهم ملاحظة على المنتجات أو أكثر منتج واضح في المبيعات...',
-    type: 'textarea',
-    standardKey: 'productInsight'
+    "id": "m_next_actions",
+    "sectionId": "next_month",
+    "label": "Next Month Goal & Actions",
+    "placeholder": "الهدف وأهم 2–3 خطوات، بما فيها التيستات المهمة.",
+    "standardKey": "mainGoal",
+    "type": "textarea"
   },
   {
-    id: 'm_health_customer',
-    sectionId: 'health',
-    label: 'Customer & Sales Insights',
-    placeholder: 'أهم اعتراضات أو سلوك شراء أو ملاحظات مبيعات متكررة...',
-    type: 'textarea',
-    standardKey: 'customerSalesInsights'
-  },
-  {
-    id: 'm_health_operations',
-    sectionId: 'health',
-    label: 'Operational Issues',
-    placeholder: 'أي مشكلة مؤثرة في Stock / Shipping / Pricing / Operations...',
-    type: 'textarea',
-    standardKey: 'operationalIssues'
-  },
-  {
-    id: 'm_health_worked',
-    sectionId: 'health',
-    label: 'What Worked',
-    placeholder: 'إيه اللي اشتغل كويس ونحتاج نكرره أو نكبره؟',
-    type: 'textarea',
-    standardKey: 'whatWorked'
-  },
-  {
-    id: 'm_health_improve',
-    sectionId: 'health',
-    label: 'What Needs Improvement',
-    placeholder: 'إيه اللي محتاج تعديل أو تحسين الشهر الجاي؟',
-    type: 'textarea',
-    standardKey: 'whatNeedsImprovement'
-  },
-  {
-    id: 'm_next_summary',
-    sectionId: 'next_month',
-    label: 'Monthly Performance Summary',
-    placeholder: 'الخلاصة التنفيذية للشهر: البراند ماشي إزاي وإيه أهم استنتاج؟',
-    type: 'textarea',
-    standardKey: 'monthlyGrowthSummary'
-  },
-  {
-    id: 'm_next_goal',
-    sectionId: 'next_month',
-    label: 'Main Goal Next Month',
-    placeholder: 'الهدف الرئيسي للشهر القادم...',
-    type: 'text',
-    standardKey: 'mainGoal'
-  },
-  {
-    id: 'm_next_priorities',
-    sectionId: 'next_month',
-    label: 'Top Priorities / Actions',
-    placeholder: 'أهم الأولويات والخطوات العملية للشهر القادم...',
-    type: 'textarea',
-    standardKey: 'topPriorities'
-  },
-  {
-    id: 'm_next_changes',
-    sectionId: 'next_month',
-    label: 'Tests or Changes Next Month',
-    placeholder: 'التجارب أو التغييرات الجديدة اللي هننفذها...',
-    type: 'textarea',
-    standardKey: 'nextMonthChanges'
-  },
-  {
-    id: 'm_next_client',
-    sectionId: 'next_month',
-    label: 'Action Required from Client',
-    placeholder: 'أي حاجة مطلوبة من العميل قبل أو خلال الشهر القادم...',
-    type: 'textarea',
-    standardKey: 'clientActionRequired'
+    "id": "m_next_client",
+    "sectionId": "next_month",
+    "label": "Action Required from Client",
+    "placeholder": "المطلوب من العميل (اختياري).",
+    "standardKey": "clientActionRequired",
+    "type": "textarea"
   }
 ];
 
@@ -193,11 +129,11 @@ const hasValue = (value: unknown) => {
   return String(value ?? '').trim().length > 0;
 };
 
-const getDailyOrders = (report: ClientDailyReport) => {
+const getDailyOrders = (report: ClientDailyReport): number | undefined => {
   if (typeof report.totalOrders === 'number' && Number.isFinite(report.totalOrders)) return report.totalOrders;
   if (typeof report.ordersCount === 'number' && Number.isFinite(report.ordersCount)) return report.ordersCount;
   const raw = String(report.ordersCount ?? '').trim();
-  return /^\d+$/.test(raw) ? Number(raw) : 0;
+  return /^\d+$/.test(raw) ? Number(raw) : undefined;
 };
 
 const getMonthlyPeriod = (month: string, startDate?: string, endDate?: string) => {
@@ -210,6 +146,8 @@ const getMonthlyPeriod = (month: string, startDate?: string, endDate?: string) =
   }
   return { start, end };
 };
+
+const reportPeriodLabel = (report: MonthlyReport) => { const p = getMonthlyPeriod(report.month, report.startDate, report.endDate); return [p.start, p.end].filter(Boolean).join(' → '); };
 
 export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
   reports = [],
@@ -227,14 +165,14 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
 }) => {
   const isClient = userRole === 'client';
   const [activeSubPage, setActiveSubPage] = useState<'monthly' | 'quarterly'>('monthly');
-  const currentMonth = formatLocalDate().slice(0, 7);
+  
 
   const clientReports = reports
     .filter(report => report.clientId === clientId)
-    .sort((a, b) => (b.month || '').localeCompare(a.month || ''));
+    .sort((a, b) => (b.endDate || b.month || '').localeCompare(a.endDate || a.month || ''));
 
   const [questions, setQuestions] = useSupabaseSetting<MonthlyReportQuestion[]>(
-    'monthly_report_questions_simple_v2',
+    'monthly_report_questions_simple_v3',
     null,
     DEFAULT_MONTHLY_REPORT_QUESTIONS,
     !isClient
@@ -248,7 +186,6 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
   const [exportingId, setExportingId] = useState<string | null>(null);
 
   const [reportTitle, setReportTitle] = useState('');
-  const [month, setMonth] = useState(currentMonth);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [formQuestions, setFormQuestions] = useState<MonthlyReportQuestion[]>(questions);
@@ -269,17 +206,18 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
   const [endDateFilter, setEndDateFilter] = useState('');
 
   const selectedDailyReports = useMemo(() => {
-    const period = getMonthlyPeriod(month, startDate, endDate);
+    if (!startDate || !endDate || startDate > endDate) return [];
+    const period = { start: startDate, end: endDate };
     return clientDailyReports.filter(report => {
       if (report.clientId !== clientId) return false;
       if (period.start && report.date < period.start) return false;
       if (period.end && report.date > period.end) return false;
       return true;
     });
-  }, [clientDailyReports, clientId, month, startDate, endDate]);
+  }, [clientDailyReports, clientId, startDate, endDate]);
 
   const businessSnapshot = useMemo(() => {
-    const totalOrders = selectedDailyReports.reduce((sum, report) => sum + getDailyOrders(report), 0);
+    const totalOrders = selectedDailyReports.reduce((sum, report) => sum + (getDailyOrders(report) ?? 0), 0);
     const totalItems = selectedDailyReports.reduce(
       (sum, report) => sum + (typeof report.totalItems === 'number' ? report.totalItems : 0),
       0
@@ -306,12 +244,12 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
     });
     const topPlatformEntry = Object.entries(platformTotals).sort((a, b) => b[1] - a[1])[0];
     return {
-      totalOrders,
-      totalItems,
-      totalRevenue,
-      aov: totalOrders > 0 ? totalRevenue / totalOrders : 0,
-      cancelledOrders,
-      returnsCount,
+      totalOrders: selectedDailyReports.every(r => getDailyOrders(r) !== undefined) && selectedDailyReports.length ? totalOrders : undefined,
+      totalItems: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.totalItems === 'number') ? totalItems : undefined,
+      totalRevenue: selectedDailyReports.length ? totalRevenue : undefined,
+      aov: totalOrders > 0 && selectedDailyReports.every(r => getDailyOrders(r) !== undefined) ? totalRevenue / totalOrders : undefined,
+      cancelledOrders: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.cancelledOrdersCount === 'number') ? cancelledOrders : undefined,
+      returnsCount: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.returnsCount === 'number') ? returnsCount : undefined,
       topSalesPlatform: topPlatformEntry ? topPlatformEntry[0] : '',
       reportCount: selectedDailyReports.length
     };
@@ -330,7 +268,6 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
     const sourceQuestions = questions.length ? questions : DEFAULT_MONTHLY_REPORT_QUESTIONS;
     setEditingReport(null);
     setReportTitle('');
-    setMonth(currentMonth);
     setStartDate('');
     setEndDate('');
     setFormQuestions(sourceQuestions);
@@ -362,9 +299,9 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
 
     setEditingReport(report);
     setReportTitle(report.title || '');
-    setMonth(report.month || currentMonth);
-    setStartDate(report.startDate || '');
-    setEndDate(report.endDate || '');
+    const period = getMonthlyPeriod(report.month, report.startDate, report.endDate);
+    setStartDate(period.start);
+    setEndDate(period.end);
     setFormQuestions(sourceQuestions);
     setFormValues(values);
     setAddingToSection(null);
@@ -465,6 +402,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (isClient || !startDate || !endDate || startDate > endDate) return;
 
     const questionsList: MonthlyReportQuestionAnswer[] = formQuestions.map(question => {
       const raw = getQuestionValue(question);
@@ -481,17 +419,18 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
     const payload: Omit<MonthlyReport, 'id'> = {
       clientId,
       title: reportTitle.trim() || undefined,
-      month: month || currentMonth,
-      startDate: startDate || undefined,
-      endDate: endDate || undefined,
+      month: startDate.slice(0, 7), // compatibility with existing storage
+      startDate,
+      endDate,
       totalOrders: businessSnapshot.totalOrders,
       totalItems: businessSnapshot.totalItems,
       totalRevenue: businessSnapshot.totalRevenue,
       cancelledOrders: businessSnapshot.cancelledOrders,
       returnsCount: businessSnapshot.returnsCount,
       topSalesPlatform: businessSnapshot.topSalesPlatform || undefined,
-      aov: businessSnapshot.totalOrders > 0 ? businessSnapshot.aov.toFixed(2) : undefined,
+      aov: businessSnapshot.aov?.toFixed(2),
 
+      keyInsight: getTextValue('keyInsight') || undefined,
       businessPerformanceSummary: getTextValue('businessPerformanceSummary') || undefined,
       adsPerformanceSummary: getTextValue('adsPerformanceSummary') || undefined,
       organicPerformanceSummary: getTextValue('organicPerformanceSummary') || undefined,
@@ -540,6 +479,8 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
       const searchable = [
         report.title,
         report.month,
+        report.startDate,
+        report.endDate,
         report.mainGoal,
         report.monthlyGrowthSummary,
         report.businessPerformanceSummary,
@@ -548,8 +489,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
       if (!searchable.includes(query)) return false;
     }
 
-    const reportStart = report.startDate || (report.month ? report.month + '-01' : '');
-    const reportEnd = report.endDate || (report.month ? report.month + '-31' : '');
+    const { start: reportStart, end: reportEnd } = getMonthlyPeriod(report.month, report.startDate, report.endDate);
     if (startDateFilter && reportEnd && reportEnd < startDateFilter) return false;
     if (endDateFilter && reportStart && reportStart > endDateFilter) return false;
     return true;
@@ -664,70 +604,46 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4">
-              {filteredMonthlyReports.map(report => (
-                <div key={report.id} className="bg-[#F9F8F6] border border-[#E5E5E0] rounded-3xl p-4 sm:p-5 space-y-4 shadow-xs">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div>
-                      <span className="text-[10px] font-extrabold text-[#5A5A40] bg-white border border-[#E5E5E0] rounded-lg px-2 py-1">
-                        {report.month}
-                      </span>
-                      <h3 className="text-sm sm:text-base font-black text-[#2D2D2A] mt-2">
-                        {report.title || brandName || 'Monthly Report'}
-                      </h3>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button type="button" onClick={() => setViewingReport(report)} className="p-2 bg-white border border-[#E5E5E0] rounded-xl cursor-pointer" title="عرض التقرير">
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button type="button" onClick={() => handleExportPDF(report)} className="p-2 bg-white border border-[#E5E5E0] rounded-xl cursor-pointer" title="PDF">
-                        {exportingId === report.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                      </button>
-                      {!isClient && (
-                        <>
-                          <button type="button" onClick={() => handleOpenEdit(report)} className="p-2 bg-white border border-[#E5E5E0] rounded-xl cursor-pointer" title="تعديل">
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          <button type="button" onClick={() => setDeletingReportId(report.id)} className="p-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl cursor-pointer" title="حذف">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </>
-                      )}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+          {filteredMonthlyReports.map(report => {
+            return (
+              <div key={report.id} className="bg-white border border-[#E5E5E0] rounded-2xl p-4 shadow-2xs hover:border-[#5A5A40]/40 transition space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold text-[#2D2D2A] text-sm truncate">
+                      {report.title || reportPeriodLabel(report)}
+                    </h3>
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#78786E] mt-1">
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>{reportPeriodLabel(report)}</span>
                     </div>
                   </div>
+                  
+                </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    <div className="bg-white border border-[#E5E5E0] rounded-2xl p-3">
-                      <span className="text-[10px] text-[#8E8E85] font-bold">Total Orders</span>
-                      <div className="text-lg font-black text-[#2D2D2A] mt-1">{report.totalOrders ?? '—'}</div>
-                    </div>
-                    <div className="bg-white border border-[#E5E5E0] rounded-2xl p-3">
-                      <span className="text-[10px] text-[#8E8E85] font-bold">Total Items</span>
-                      <div className="text-lg font-black text-[#2D2D2A] mt-1">{report.totalItems ?? '—'}</div>
-                    </div>
-                    <div className="bg-white border border-[#E5E5E0] rounded-2xl p-3">
-                      <span className="text-[10px] text-[#8E8E85] font-bold">Total Sales</span>
-                      <div className="text-lg font-black text-emerald-700 mt-1">
-                        {(report.totalRevenue || 0).toLocaleString()} <span className="text-[9px]">EGP</span>
-                      </div>
-                    </div>
-                    <div className="bg-white border border-[#E5E5E0] rounded-2xl p-3">
-                      <span className="text-[10px] text-[#8E8E85] font-bold">AOV</span>
-                      <div className="text-lg font-black text-[#5A5A40] mt-1">
-                        {report.aov ? Number(report.aov).toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {report.monthlyGrowthSummary && (
-                    <div className="bg-white border border-[#E5E5E0] rounded-2xl p-3">
-                      <span className="text-[10px] text-[#8E8E85] font-extrabold">Monthly Performance Summary</span>
-                      <p className="text-xs text-[#2D2D2A] font-bold mt-1 line-clamp-2 whitespace-pre-line">{report.monthlyGrowthSummary}</p>
-                    </div>
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-[#E5E5E0]">
+                  <button type="button" onClick={() => setViewingReport(report)} className="px-3 py-2 bg-[#5A5A40]/10 hover:bg-[#5A5A40] text-[#5A5A40] hover:text-white rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer transition">
+                    <Eye className="w-3.5 h-3.5" /> عرض
+                  </button>
+                  <button type="button" onClick={() => handleExportPDF(report)} disabled={exportingId === report.id} className="px-3 py-2 bg-white border border-[#E5E5E0] hover:bg-[#F9F8F6] text-[#2D2D2A] rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                    {exportingId === report.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                    PDF
+                  </button>
+                  {!isClient && (
+                    <>
+                      <button type="button" onClick={() => handleOpenEdit(report)} className="px-3 py-2 bg-white border border-[#E5E5E0] hover:bg-[#F9F8F6] text-[#2D2D2A] rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer">
+                        <Edit2 className="w-3.5 h-3.5" /> تعديل
+                      </button>
+                      <button type="button" onClick={() => setDeletingReportId(report.id)} className="px-3 py-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer">
+                        <Trash2 className="w-3.5 h-3.5" /> حذف
+                      </button>
+                    </>
                   )}
                 </div>
-              ))}
-            </div>
+              </div>
+            );
+          })}
+        </div>
           )}
         </div>
       )}
@@ -767,7 +683,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
                   <h4 className="font-extrabold text-[#2D2D2A] text-sm">Monthly Report</h4>
                   <p className="text-[11px] text-[#78786E]">Report info</p>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold text-[#5A5A40] mb-1">Report Title (optional)</label>
                     <input
@@ -779,29 +695,23 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-[#5A5A40] mb-1">Month *</label>
-                    <input
-                      type="month"
-                      value={month}
-                      onChange={event => setMonth(event.target.value)}
-                      required
-                      className="w-full bg-white border border-[#E5E5E0] rounded-xl px-3.5 py-2.5 text-xs outline-none focus:border-[#5A5A40]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#5A5A40] mb-1">Start Date (optional)</label>
+                    <label className="block text-[11px] font-bold text-[#5A5A40] mb-1">Start Date *</label>
                     <input
                       type="date"
                       value={startDate}
+                      required
+                      max={endDate || undefined}
                       onChange={event => setStartDate(event.target.value)}
                       className="w-full bg-white border border-[#E5E5E0] rounded-xl px-3.5 py-2.5 text-xs outline-none focus:border-[#5A5A40]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-[#5A5A40] mb-1">End Date (optional)</label>
+                    <label className="block text-[11px] font-bold text-[#5A5A40] mb-1">End Date *</label>
                     <input
                       type="date"
                       value={endDate}
+                      required
+                      min={startDate || undefined}
                       onChange={event => setEndDate(event.target.value)}
                       className="w-full bg-white border border-[#E5E5E0] rounded-xl px-3.5 py-2.5 text-xs outline-none focus:border-[#5A5A40]"
                     />
@@ -835,7 +745,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <div>
                             <span className="text-[10px] font-extrabold text-[#5A5A40]">Auto from Client Daily Reports</span>
-                            <p className="text-[10px] text-[#8E8E85] mt-0.5">الأرقام دي بتتحدث حسب الشهر أو الفترة اللي فوق.</p>
+                            <p className="text-[10px] text-[#8E8E85] mt-0.5">الأرقام دي بتتحدث حسب الفترة المحددة فوق.</p>
                           </div>
                           <span className="text-[10px] font-bold text-[#78786E]">{businessSnapshot.reportCount} reports</span>
                         </div>
@@ -843,15 +753,15 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
                           {[
                             ['Orders', businessSnapshot.totalOrders],
                             ['Items', businessSnapshot.totalItems],
-                            ['Sales', businessSnapshot.totalRevenue.toLocaleString() + ' EGP'],
-                            ['AOV', businessSnapshot.totalOrders > 0 ? businessSnapshot.aov.toFixed(2) + ' EGP' : '—'],
+                            ['Sales', businessSnapshot.totalRevenue !== undefined ? businessSnapshot.totalRevenue.toLocaleString() + ' EGP' : '—'],
+                            ['AOV', businessSnapshot.aov !== undefined ? businessSnapshot.aov.toFixed(2) + ' EGP' : '—'],
                             ['Cancelled', businessSnapshot.cancelledOrders],
                             ['Returns', businessSnapshot.returnsCount],
                             ['Top Platform', businessSnapshot.topSalesPlatform || '—']
                           ].map(([label, value]) => (
                             <div key={String(label)} className="bg-white border border-[#E5E5E0] rounded-xl p-2.5">
                               <span className="text-[9px] text-[#8E8E85] font-bold block">{label}</span>
-                              <span className="text-xs font-black text-[#2D2D2A] mt-1 block">{String(value)}</span>
+                              <span className="text-xs font-black text-[#2D2D2A] mt-1 block">{String(value ?? '—')}</span>
                             </div>
                           ))}
                         </div>
@@ -1012,9 +922,9 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
           <div className="bg-white border border-[#E5E5E0] rounded-3xl w-full max-w-5xl mx-auto my-2 shadow-2xl overflow-hidden">
             <div className="bg-[#F9F8F6] border-b border-[#E5E5E0] p-4 sm:p-5 flex items-center justify-between gap-3">
               <div>
-                <span className="text-[10px] font-extrabold text-[#5A5A40]">{viewingReport.month}</span>
+                <span className="text-[10px] font-extrabold text-[#5A5A40]">{reportPeriodLabel(viewingReport)}</span>
                 <h3 className="text-base sm:text-lg font-black text-[#2D2D2A] mt-1">
-                  {viewingReport.title || brandName || 'Monthly Report'}
+                  {viewingReport.title || reportPeriodLabel(viewingReport)}
                 </h3>
               </div>
               <button type="button" onClick={() => setViewingReport(null)} className="p-2 rounded-xl hover:bg-[#E5E5E0] cursor-pointer">
@@ -1037,7 +947,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
                         {[
                           ['Orders', viewingReport.totalOrders ?? '—'],
                           ['Items', viewingReport.totalItems ?? '—'],
-                          ['Sales', (viewingReport.totalRevenue || 0).toLocaleString() + ' EGP'],
+                          ['Sales', viewingReport.totalRevenue !== undefined ? viewingReport.totalRevenue.toLocaleString() + ' EGP' : '—'],
                           ['AOV', viewingReport.aov ? viewingReport.aov + ' EGP' : '—'],
                           ['Cancelled', viewingReport.cancelledOrders ?? '—'],
                           ['Returns', viewingReport.returnsCount ?? '—'],

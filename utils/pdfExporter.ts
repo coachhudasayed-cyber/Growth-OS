@@ -1346,10 +1346,8 @@ export async function exportMonthlyReportToPDF(
 ) {
   const host = createPdfStagingHost();
   const displayBrand = brandName || 'البراند';
-  const periodText = rep.month
-    ? 'شهر ' + rep.month
-    : (rep.startDate ? 'من ' + rep.startDate + ' إلى ' + (rep.endDate || '') : 'التقرير الشهري');
-  const docTitle = rep.title ? rep.title + ' (' + periodText + ')' : 'Monthly Report - ' + periodText;
+  const periodText = rep.startDate && rep.endDate ? rep.startDate + ' → ' + rep.endDate : rep.month || 'Monthly Report';
+  const docTitle = rep.title ? rep.title + ' (' + periodText + ')' : periodText;
 
   const pages: HTMLElement[] = [];
   const createPage = () => {
@@ -1382,8 +1380,8 @@ export async function exportMonthlyReportToPDF(
   const sectionTitles: Record<string, string> = {
     business: '1. MONTHLY BUSINESS PERFORMANCE',
     marketing: '2. MARKETING PERFORMANCE',
-    health: '3. MONTHLY INSIGHTS & BRAND HEALTH',
-    next_month: '4. MONTHLY SUMMARY & NEXT MONTH ACTIONS',
+    health: '3. KEY MONTHLY INSIGHTS',
+    next_month: '4. NEXT MONTH ACTIONS',
     performance: 'Monthly Performance',
     mom: 'Month-over-Month',
     campaigns: 'Campaign Performance',
@@ -1428,7 +1426,7 @@ export async function exportMonthlyReportToPDF(
 
   updatePageNumbers(pages);
   const safeBrand = (displayBrand || 'Brand').replace(/[^a-zA-Z0-9أ-ي]/g, '_');
-  const monthStr = rep.month || rep.startDate || 'Monthly';
+  const monthStr = rep.startDate && rep.endDate ? rep.startDate + '_' + rep.endDate : rep.month || 'Monthly';
   await renderPagesToPDF(host, pages, 'Monthly_Report_' + safeBrand + '_' + monthStr + '.pdf');
 }
 
