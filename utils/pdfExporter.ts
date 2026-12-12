@@ -1347,7 +1347,7 @@ export async function exportMonthlyReportToPDF(
   const host = createPdfStagingHost();
   const displayBrand = brandName || 'البراند';
   const periodText = rep.startDate && rep.endDate ? rep.startDate + ' → ' + rep.endDate : rep.month || 'Monthly Report';
-  const docTitle = rep.title ? rep.title + ' (' + periodText + ')' : 'Monthly Report - ' + periodText;
+  const docTitle = rep.title ? rep.title + ' (' + periodText + ')' : periodText;
 
   const pages: HTMLElement[] = [];
   const createPage = () => {
