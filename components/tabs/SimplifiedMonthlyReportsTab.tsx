@@ -149,6 +149,46 @@ const getMonthlyPeriod = (month: string, startDate?: string, endDate?: string) =
 
 const reportPeriodLabel = (report: MonthlyReport) => { const p = getMonthlyPeriod(report.month, report.startDate, report.endDate); return [p.start, p.end].filter(Boolean).join(' → '); };
 
+const calculateBusinessSnapshot = (selectedDailyReports: ClientDailyReport[]) => {
+    const totalOrders = selectedDailyReports.reduce((sum, report) => sum + (getDailyOrders(report) ?? 0), 0);
+    const totalItems = selectedDailyReports.reduce(
+      (sum, report) => sum + (typeof report.totalItems === 'number' ? report.totalItems : 0),
+      0
+    );
+    const totalRevenue = selectedDailyReports.reduce(
+      (sum, report) => sum + (Number(report.salesAmount) || 0),
+      0
+    );
+    const cancelledOrders = selectedDailyReports.reduce(
+      (sum, report) => sum + (Number(report.cancelledOrdersCount) || 0),
+      0
+    );
+    const returnsCount = selectedDailyReports.reduce(
+      (sum, report) => sum + (typeof report.returnsCount === 'number' && Number.isFinite(report.returnsCount) ? report.returnsCount : 0),
+      0
+    );
+    const platformTotals: Record<string, number> = {};
+    selectedDailyReports.forEach(report => {
+      (report.platformOrders || []).forEach(item => {
+        const platform = item.platform.trim();
+        if (!platform || !(Number(item.orders) > 0)) return;
+        platformTotals[platform] = (platformTotals[platform] || 0) + (Number(item.orders) || 0);
+      });
+    });
+    const topPlatformEntry = Object.entries(platformTotals).sort((a, b) => b[1] - a[1])[0];
+    return {
+      totalOrders: selectedDailyReports.every(r => getDailyOrders(r) !== undefined) && selectedDailyReports.length ? totalOrders : undefined,
+      totalItems: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.totalItems === 'number') ? totalItems : undefined,
+      totalRevenue: selectedDailyReports.length ? totalRevenue : undefined,
+      aov: totalOrders > 0 && selectedDailyReports.every(r => getDailyOrders(r) !== undefined) ? totalRevenue / totalOrders : undefined,
+      cancelledOrders: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.cancelledOrdersCount === 'number') ? cancelledOrders : undefined,
+      returnsCount: selectedDailyReports.some(r => typeof r.returnsCount === 'number' && Number.isFinite(r.returnsCount)) ? returnsCount : undefined,
+      topSalesPlatform: topPlatformEntry ? topPlatformEntry[0] : '',
+      reportCount: selectedDailyReports.length
+    };
+};
+
+
 export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
   reports = [],
   quarterlyReports = [],
@@ -216,44 +256,27 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
     });
   }, [clientDailyReports, clientId, startDate, endDate]);
 
-  const businessSnapshot = useMemo(() => {
-    const totalOrders = selectedDailyReports.reduce((sum, report) => sum + (getDailyOrders(report) ?? 0), 0);
-    const totalItems = selectedDailyReports.reduce(
-      (sum, report) => sum + (typeof report.totalItems === 'number' ? report.totalItems : 0),
-      0
-    );
-    const totalRevenue = selectedDailyReports.reduce(
-      (sum, report) => sum + (Number(report.salesAmount) || 0),
-      0
-    );
-    const cancelledOrders = selectedDailyReports.reduce(
-      (sum, report) => sum + (Number(report.cancelledOrdersCount) || 0),
-      0
-    );
-    const returnsCount = selectedDailyReports.reduce(
-      (sum, report) => sum + (typeof report.returnsCount === 'number' && Number.isFinite(report.returnsCount) ? report.returnsCount : 0),
-      0
-    );
-    const platformTotals: Record<string, number> = {};
-    selectedDailyReports.forEach(report => {
-      (report.platformOrders || []).forEach(item => {
-        const platform = item.platform.trim();
-        if (!platform || !(Number(item.orders) > 0)) return;
-        platformTotals[platform] = (platformTotals[platform] || 0) + (Number(item.orders) || 0);
-      });
-    });
-    const topPlatformEntry = Object.entries(platformTotals).sort((a, b) => b[1] - a[1])[0];
+  const businessSnapshot = useMemo(() => calculateBusinessSnapshot(selectedDailyReports), [selectedDailyReports]);
+
+  // Recalculate saved report KPIs from the current daily records, never from a stale saved snapshot.
+  const withLiveMetrics = (report: MonthlyReport): MonthlyReport => {
+    const period = getMonthlyPeriod(report.month, report.startDate, report.endDate);
+    if (!period.start || !period.end || period.start > period.end) return report;
+    const snapshot = calculateBusinessSnapshot(clientDailyReports.filter(daily =>
+      daily.clientId === report.clientId && daily.date >= period.start && daily.date <= period.end
+    ));
     return {
-      totalOrders: selectedDailyReports.every(r => getDailyOrders(r) !== undefined) && selectedDailyReports.length ? totalOrders : undefined,
-      totalItems: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.totalItems === 'number') ? totalItems : undefined,
-      totalRevenue: selectedDailyReports.length ? totalRevenue : undefined,
-      aov: totalOrders > 0 && selectedDailyReports.every(r => getDailyOrders(r) !== undefined) ? totalRevenue / totalOrders : undefined,
-      cancelledOrders: selectedDailyReports.length && selectedDailyReports.every(r => typeof r.cancelledOrdersCount === 'number') ? cancelledOrders : undefined,
-      returnsCount: selectedDailyReports.some(r => typeof r.returnsCount === 'number' && Number.isFinite(r.returnsCount)) ? returnsCount : undefined,
-      topSalesPlatform: topPlatformEntry ? topPlatformEntry[0] : '',
-      reportCount: selectedDailyReports.length
+      ...report,
+      totalOrders: snapshot.totalOrders,
+      totalItems: snapshot.totalItems,
+      totalRevenue: snapshot.totalRevenue,
+      aov: snapshot.aov?.toFixed(2),
+      cancelledOrders: snapshot.cancelledOrders,
+      returnsCount: snapshot.returnsCount,
+      topSalesPlatform: snapshot.topSalesPlatform || undefined
     };
-  }, [selectedDailyReports]);
+  };
+  const liveViewingReport = viewingReport ? withLiveMetrics(viewingReport) : null;
 
   const initializeValues = (sourceQuestions: MonthlyReportQuestion[]) => {
     const values: Record<string, string | number> = {};
@@ -467,7 +490,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
     try {
       setExportingId(report.id);
       const { exportMonthlyReportToPDF } = await import('../../utils/pdfExporter');
-      await exportMonthlyReportToPDF(report, brandName || 'البراند');
+      await exportMonthlyReportToPDF(withLiveMetrics(report), brandName || 'البراند');
     } finally {
       setExportingId(null);
     }
@@ -917,14 +940,14 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
         </div>
       )}
 
-      {viewingReport && (
+      {liveViewingReport && (
         <div className="fixed inset-0 bg-[#2D2D2A]/60 backdrop-blur-xs z-50 overflow-y-auto p-3 sm:p-5">
           <div className="bg-white border border-[#E5E5E0] rounded-3xl w-full max-w-5xl mx-auto my-2 shadow-2xl overflow-hidden">
             <div className="bg-[#F9F8F6] border-b border-[#E5E5E0] p-4 sm:p-5 flex items-center justify-between gap-3">
               <div>
-                <span className="text-[10px] font-extrabold text-[#5A5A40]">{reportPeriodLabel(viewingReport)}</span>
+                <span className="text-[10px] font-extrabold text-[#5A5A40]">{reportPeriodLabel(liveViewingReport)}</span>
                 <h3 className="text-base sm:text-lg font-black text-[#2D2D2A] mt-1">
-                  {viewingReport.title || reportPeriodLabel(viewingReport)}
+                  {liveViewingReport.title || reportPeriodLabel(liveViewingReport)}
                 </h3>
               </div>
               <button type="button" onClick={() => setViewingReport(null)} className="p-2 rounded-xl hover:bg-[#E5E5E0] cursor-pointer">
@@ -934,7 +957,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
 
             <div className="p-4 sm:p-6 space-y-5">
               {MONTHLY_SECTIONS.map(section => {
-                const answers = reportQuestionsForView(viewingReport, section.id);
+                const answers = reportQuestionsForView(liveViewingReport, section.id);
                 if (section.id !== 'business' && answers.length === 0) return null;
                 return (
                   <section key={section.id} className="space-y-3">
@@ -945,13 +968,13 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
                     {section.id === 'business' && (
                       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
                         {[
-                          ['Orders', viewingReport.totalOrders ?? '—'],
-                          ['Items', viewingReport.totalItems ?? '—'],
-                          ['Sales', viewingReport.totalRevenue !== undefined ? viewingReport.totalRevenue.toLocaleString() + ' EGP' : '—'],
-                          ['AOV', viewingReport.aov ? viewingReport.aov + ' EGP' : '—'],
-                          ['Cancelled', viewingReport.cancelledOrders ?? '—'],
-                          ['Returns', viewingReport.returnsCount ?? '—'],
-                          ['Top Platform', viewingReport.topSalesPlatform || '—']
+                          ['Orders', liveViewingReport.totalOrders ?? '—'],
+                          ['Items', liveViewingReport.totalItems ?? '—'],
+                          ['Sales', liveViewingReport.totalRevenue !== undefined ? liveViewingReport.totalRevenue.toLocaleString() + ' EGP' : '—'],
+                          ['AOV', liveViewingReport.aov ? liveViewingReport.aov + ' EGP' : '—'],
+                          ['Cancelled', liveViewingReport.cancelledOrders ?? '—'],
+                          ['Returns', liveViewingReport.returnsCount ?? '—'],
+                          ['Top Platform', liveViewingReport.topSalesPlatform || '—']
                         ].map(([label, value]) => (
                           <div key={String(label)} className="bg-[#F9F8F6] border border-[#E5E5E0] rounded-xl p-2.5">
                             <span className="text-[9px] text-[#8E8E85] font-bold block">{label}</span>
@@ -961,6 +984,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
                       </div>
                     )}
 
+                    {section.id === 'business' && <p className="text-[10px] text-[#78786E]">الأرقام مرتبطة تلقائيًا بتقارير العميل اليومية للفترة المحددة.</p>}
                     {answers.length > 0 && (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {answers.map(answer => (
@@ -977,7 +1001,7 @@ export const SimplifiedMonthlyReportsTab: React.FC<MonthlyReportsTabProps> = ({
             </div>
 
             <div className="bg-[#F9F8F6] border-t border-[#E5E5E0] p-4 flex justify-between gap-2">
-              <button type="button" onClick={() => handleExportPDF(viewingReport)} className="px-4 py-2 bg-[#5A5A40] text-white rounded-xl text-xs font-extrabold flex items-center gap-2 cursor-pointer">
+              <button type="button" onClick={() => handleExportPDF(liveViewingReport)} className="px-4 py-2 bg-[#5A5A40] text-white rounded-xl text-xs font-extrabold flex items-center gap-2 cursor-pointer">
                 <Download className="w-4 h-4" />
                 PDF
               </button>
