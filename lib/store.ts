@@ -7,7 +7,7 @@ import {
 } from '../types';
 import { supabase } from './supabase';
 import { addCalendarDays, differenceInCalendarDays, formatLocalDate } from './dateUtils';
-import { calculateBudgetEndDate } from './budgetLogic';
+import { calculateBudgetEndDate, getBudgetRechargeHistory, rechargeBudget } from './budgetLogic';
 import { normalizePaymentAmounts } from './financialLogic';
 import { applyBrandAuditSchema, BrandAuditSchema, extractBrandAuditSchema } from './brandAuditSchema';
 import { MASTER_TEMPLATE_CLIENT_ID } from './templateSource';
@@ -524,7 +524,7 @@ export function useAppData() {
       const todayStr = formatLocalDate();
       const adjustedFields = { ...fields };
       const isPausing = fields.status === 'paused' && b.status !== 'paused';
-      const isResuming = fields.status === 'active' && b.status === 'paused';
+      const isResuming = fields.status === 'active' && b.status === 'paused' && !fields.rechargeHistory;
       if (isPausing) adjustedFields.pausedAt = todayStr;
       const updated = { ...b, ...adjustedFields };
       if (fields.startDate || fields.expectedDays !== undefined) {
@@ -545,8 +545,8 @@ export function useAppData() {
         || fields.expectedDays !== undefined
         || fields.endDate !== undefined
         || isResuming;
-      if (cycleChanged && updated.rechargeHistory?.length) {
-        const history = [...updated.rechargeHistory];
+      if (cycleChanged && !fields.rechargeHistory) {
+        const history = getBudgetRechargeHistory(b);
         const latestIndex = history.length - 1;
         history[latestIndex] = {
           ...history[latestIndex],
@@ -569,69 +569,28 @@ export function useAppData() {
     newExpectedDays: number,
     newStartDate?: string,
     rechargeNotes?: string,
-    newDailyBudget?: number
+    newDailyBudget?: number,
+    previousActualSpend?: number,
+    previousActualEndDate?: string
   ) => {
     if (!Number.isFinite(newAmount) || newAmount <= 0 || !Number.isInteger(newExpectedDays) || newExpectedDays < 1) return;
     const todayStr = formatLocalDate();
     const startDateToUse = newStartDate || todayStr;
-    const newEndDate = calculateBudgetEndDate(startDateToUse, newExpectedDays);
-
-    setBudgetAlarms(prev => prev.map(b => {
-      if (b.id !== id) return b;
-
-      // Construct base history if missing or empty
-      const existingHistory: BudgetRechargeRecord[] = (b.rechargeHistory && b.rechargeHistory.length > 0)
-        ? [...b.rechargeHistory]
-        : [
-            {
-              id: `rec-initial-${b.id}`,
-              date: b.startDate || b.createdAt || todayStr,
-              amount: b.amount,
-              expectedDays: b.expectedDays,
-              startDate: b.startDate,
-              endDate: b.endDate,
-              notes: b.notes || 'الميزانية الأولية للحملة',
-              type: 'initial'
-            }
-          ];
-
-      const newRechargeRecord: BudgetRechargeRecord = {
-        id: `rec-${crypto.randomUUID()}`,
-        date: todayStr,
-        amount: newAmount,
-        dailyBudget: newDailyBudget,
-        plannedTotalBudget: newAmount,
-        expectedDays: newExpectedDays,
-        startDate: startDateToUse,
-        endDate: newEndDate,
-        notes: rechargeNotes || 'إعادة شحن الميزانية',
-        type: 'recharge'
-      };
-
-      const currentNotes = b.notes ? b.notes : '';
-      const updatedNotes = rechargeNotes 
-        ? `${currentNotes ? currentNotes + '\n' : ''}[إعادة شحن ${todayStr}]: ${rechargeNotes}`
-        : currentNotes;
-
-      return {
-        ...b,
-        amount: newAmount,
-        dailyBudget: newDailyBudget,
-        plannedTotalBudget: newAmount,
-        actualSpend: undefined,
-        actualSpendConfirmedAt: undefined,
-        startDate: startDateToUse,
-        expectedDays: newExpectedDays,
-        endDate: newEndDate,
-        status: 'active',
-        notes: updatedNotes,
-        rechargesCount: (b.rechargesCount || 0) + 1,
-        lastRechargedAt: todayStr,
-        pausedAt: undefined,
-        totalPausedDays: 0,
-        rechargeHistory: [...existingHistory, newRechargeRecord]
-      };
-    }));
+    const newRechargeRecord: BudgetRechargeRecord = {
+      id: `rec-${crypto.randomUUID()}`,
+      date: todayStr,
+      amount: newAmount,
+      dailyBudget: newDailyBudget,
+      plannedTotalBudget: newAmount,
+      expectedDays: newExpectedDays,
+      startDate: startDateToUse,
+      endDate: calculateBudgetEndDate(startDateToUse, newExpectedDays),
+      notes: rechargeNotes,
+      type: 'recharge'
+    };
+    setBudgetAlarms(prev => prev.map(b => b.id === id
+      ? rechargeBudget(b, newRechargeRecord, todayStr, previousActualSpend, previousActualEndDate) ?? b
+      : b));
   };
 
   const deleteBudgetAlarm = (id: string) => {
@@ -1068,3 +1027,4 @@ export function useAppData() {
     deleteNote,
   };
 }
+

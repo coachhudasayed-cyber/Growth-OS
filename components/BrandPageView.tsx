@@ -109,7 +109,9 @@ interface BrandPageViewProps {
     newExpectedDays: number,
     newStartDate?: string,
     rechargeNotes?: string,
-    newDailyBudget?: number
+    newDailyBudget?: number,
+    previousActualSpend?: number,
+    previousActualEndDate?: string
   ) => void;
   onDeleteBudgetAlarm: (id: string) => void;
   onAddPayment?: (paymentData: Omit<PaymentRecord, 'id'>) => void;
@@ -561,3 +563,4 @@ export const BrandPageView: React.FC<BrandPageViewProps> = ({
     </div>
   );
 };
+
