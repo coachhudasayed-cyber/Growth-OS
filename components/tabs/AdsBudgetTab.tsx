@@ -21,8 +21,10 @@ import {
   LayoutGrid,
   ListFilter
 } from 'lucide-react';
-import { BudgetAlarm, UserRole, PaymentRecord, PaymentStatus } from '../../types';
-import { calculateBudgetEndDate, getBudgetDaysRemaining, isBudgetRechargeUrgent } from '../../lib/budgetLogic';
+import { BudgetAlarm, BudgetRechargeRecord, UserRole, PaymentRecord, PaymentStatus } from '../../types';
+import { calculateBudgetEndDate, getBudgetDaysRemaining, isBudgetRechargeUrgent,
+  getBudgetRechargeHistory, getBudgetCycleTotals, hasBudgetActualSpend,
+  getBudgetCycleAccountingDate, recordBudgetCycleSpend, rechargeBudget, roundBudgetMoney } from '../../lib/budgetLogic';
 import { formatLocalDate } from '../../lib/dateUtils';
 import { getPaymentCollectedAmount, getPaymentOutstandingAmount } from '../../lib/financialLogic';
 import { FinancialPeriodFilter, MonthOption } from './financial/FinancialPeriodFilter';
@@ -53,7 +55,9 @@ interface AdsBudgetTabProps {
     newExpectedDays: number,
     newStartDate?: string,
     rechargeNotes?: string,
-    newDailyBudget?: number
+    newDailyBudget?: number,
+    previousActualSpend?: number,
+    previousActualEndDate?: string
   ) => void;
   onDeleteBudgetAlarm: (id: string) => void;
   onAddPayment?: (paymentData: Omit<PaymentRecord, 'id'>) => void;
@@ -85,9 +89,16 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
   const [showFormModal, setShowFormModal] = useState(false);
   const [editingBudget, setEditingBudget] = useState<BudgetAlarm | null>(null);
   const [deletingBudgetInfo, setDeletingBudgetInfo] = useState<{ id: string; name?: string } | null>(null);
-  const [viewingDetailsBudget, setViewingDetailsBudget] = useState<BudgetAlarm | null>(null);
+  const [viewingDetailsId, setViewingDetailsId] = useState<string | null>(null);
+  const viewingDetailsBudget = clientBudgets.find(b => b.id === viewingDetailsId) || null;
+  const setViewingDetailsBudget = (budget: BudgetAlarm | null) => setViewingDetailsId(budget?.id ?? null);
   const [finalizingBudget, setFinalizingBudget] = useState<BudgetAlarm | null>(null);
   const [finalActualSpend, setFinalActualSpend] = useState<number | ''>('');
+  const [finalizingCycle, setFinalizingCycle] = useState<BudgetRechargeRecord | null>(null);
+  const [finalActualEndDate, setFinalActualEndDate] = useState('');
+  const [finalEndMax, setFinalEndMax] = useState(todayStr);
+  const [rechargeActualSpend, setRechargeActualSpend] = useState<number | ''>('');
+  const [rechargeActualEndDate, setRechargeActualEndDate] = useState('');
 
   // Recharge Modal State
   const [rechargingBudget, setRechargingBudget] = useState<BudgetAlarm | null>(null);
@@ -95,6 +106,7 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
   const [rechargeDays, setRechargeDays] = useState<number | ''>('');
   const [rechargeStartDate, setRechargeStartDate] = useState(todayStr);
   const [rechargeNotes, setRechargeNotes] = useState('');
+  const previousCycle = rechargingBudget ? getBudgetRechargeHistory(rechargingBudget).at(-1) : undefined;
 
   // Form Fields State
   const [campaignName, setCampaignName] = useState('');
@@ -160,6 +172,9 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
     setRechargeDays(budget.expectedDays);
     setRechargeStartDate(todayStr);
     setRechargeNotes('');
+    const last = getBudgetRechargeHistory(budget).at(-1)!;
+    setRechargeActualSpend(hasBudgetActualSpend(last.actualSpend) ? last.actualSpend : '');
+    setRechargeActualEndDate([last.actualEndDate || budget.pausedAt || getBudgetCycleAccountingDate(last), todayStr].sort()[0]);
   };
 
   // Submit Add / Edit Form
@@ -210,64 +225,57 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
     if (!rechargingBudget || !rechargeStartDate || !Number.isFinite(normalizedDailyBudget)
       || normalizedDailyBudget <= 0 || !Number.isInteger(normalizedDays) || normalizedDays < 1) return;
 
-    const plannedTotalBudget = Math.round(normalizedDailyBudget * normalizedDays * 100) / 100;
+    if (!previousCycle || rechargeStartDate < previousCycle.startDate) return;
+    const previousSpend = rechargeActualSpend === '' ? undefined : rechargeActualSpend;
+    if (previousSpend !== undefined && !hasBudgetActualSpend(previousSpend)) return;
+    if (!rechargeActualEndDate || rechargeActualEndDate < previousCycle.startDate
+        || rechargeActualEndDate > todayStr || rechargeActualEndDate > rechargeStartDate) return;
 
+    const plannedTotalBudget = roundBudgetMoney(normalizedDailyBudget * normalizedDays);
     if (onRechargeBudgetAlarm) {
-      onRechargeBudgetAlarm(
-        rechargingBudget.id,
-        plannedTotalBudget,
-        normalizedDays,
-        rechargeStartDate,
-        rechargeNotes.trim(),
-        normalizedDailyBudget
-      );
+      onRechargeBudgetAlarm(rechargingBudget.id, plannedTotalBudget, normalizedDays,
+        rechargeStartDate, rechargeNotes.trim(), normalizedDailyBudget, previousSpend, rechargeActualEndDate);
     } else if (onUpdateBudgetAlarm) {
-      // Fallback
-      const newEndDate = calculateBudgetEndDate(rechargeStartDate, normalizedDays);
-      const oldNotes = rechargingBudget.notes || '';
-      const addedNote = rechargeNotes ? `\n[إعادة شحن ${todayStr}]: ${rechargeNotes}` : '';
-      onUpdateBudgetAlarm(rechargingBudget.id, {
-        amount: plannedTotalBudget,
-        dailyBudget: normalizedDailyBudget,
-        plannedTotalBudget,
-        actualSpend: undefined,
-        actualSpendConfirmedAt: undefined,
-        expectedDays: normalizedDays,
-        startDate: rechargeStartDate,
-        endDate: newEndDate,
-        status: 'active',
-        notes: oldNotes + addedNote,
-        rechargesCount: (rechargingBudget.rechargesCount || 0) + 1,
-        lastRechargedAt: todayStr
-      });
+      const updated = rechargeBudget(rechargingBudget, {
+        id: `rec-${crypto.randomUUID()}`, date: todayStr, amount: plannedTotalBudget,
+        dailyBudget: normalizedDailyBudget, plannedTotalBudget, expectedDays: normalizedDays,
+        startDate: rechargeStartDate, endDate: calculateBudgetEndDate(rechargeStartDate, normalizedDays),
+        notes: rechargeNotes.trim(), type: 'recharge'
+      }, todayStr, previousSpend, rechargeActualEndDate);
+      if (!updated) return;
+      onUpdateBudgetAlarm(rechargingBudget.id, updated);
     }
-
     setRechargingBudget(null);
   };
 
-  const handleOpenFinalizeSpend = (budget: BudgetAlarm) => {
+  const handleOpenFinalizeSpend = (budget: BudgetAlarm, cycleId?: string) => {
     if (userRole === 'client') return;
+    const history = getBudgetRechargeHistory(budget);
+    const index = cycleId ? history.findIndex(cycle => cycle.id === cycleId) : history.length - 1;
+    if (index < 0) return;
+    const cycle = history[index];
+    const maxDate = [todayStr, history[index + 1]?.startDate || todayStr].sort()[0];
+    const defaultEnd = index === history.length - 1 && budget.pausedAt
+      ? budget.pausedAt : getBudgetCycleAccountingDate(cycle);
     setFinalizingBudget(budget);
-    setFinalActualSpend(
-      Number.isFinite(Number(budget.actualSpend))
-        ? Number(budget.actualSpend)
-        : Number(budget.plannedTotalBudget ?? budget.amount)
-    );
+    setFinalizingCycle(cycle);
+    setFinalEndMax(maxDate);
+    setFinalActualEndDate([cycle.actualEndDate || defaultEnd, maxDate].sort()[0]);
+    setFinalActualSpend(hasBudgetActualSpend(cycle.actualSpend) ? cycle.actualSpend : '');
+    setViewingDetailsBudget(null);
   };
 
   const handleFinalizeSpendSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!finalizingBudget || !onUpdateBudgetAlarm) return;
-    const normalizedActualSpend = Number(finalActualSpend);
-    if (!Number.isFinite(normalizedActualSpend) || normalizedActualSpend < 0) return;
-
-    onUpdateBudgetAlarm(finalizingBudget.id, {
-      actualSpend: Math.round(normalizedActualSpend * 100) / 100,
-      actualSpendConfirmedAt: todayStr,
-      status: 'completed'
-    });
+    if (!finalizingBudget || !finalizingCycle || !onUpdateBudgetAlarm || finalActualSpend === '') return;
+    const budget = clientBudgets.find(b => b.id === finalizingBudget.id);
+    if (!budget) return;
+    const fields = recordBudgetCycleSpend(budget, finalizingCycle.id, finalActualSpend, finalActualEndDate, todayStr);
+    if (!fields) return;
+    onUpdateBudgetAlarm(budget.id, fields);
     setFinalizingBudget(null);
     setFinalActualSpend('');
+    setViewingDetailsBudget(budget);
   };
 
   // Delete Budget
@@ -302,8 +310,10 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
     clientBudgets.forEach((b) => {
       if (b.startDate) monthSet.add(b.startDate.slice(0, 7));
       if (b.lastRechargedAt) monthSet.add(b.lastRechargedAt.slice(0, 7));
-      b.rechargeHistory?.forEach((h) => {
-        if (h.date) monthSet.add(h.date.slice(0, 7));
+      getBudgetRechargeHistory(b).forEach((h) => {
+        for (const date of [h.date, h.startDate, getBudgetCycleAccountingDate(h)]) {
+          if (date) monthSet.add(date.slice(0, 7));
+        }
       });
     });
 
@@ -362,57 +372,28 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
     setCustomEndDate('');
   };
 
-  // 1. Ad Spend
-  // Confirmed actual spend replaces the planned budget for that campaign.
-  // Existing campaigns without a confirmation keep their historical planned-budget fallback.
-  let adSpendFromBudgets = 0;
+  // Actual spend is the sum of confirmed cycles, never the sum of funding.
+  // Count each campaign once even if several cycles are in the selected period.
+  let confirmedSpend = 0;
+  let pendingPlannedSpend = 0;
   let adSpendCampaignsCount = 0;
   let confirmedActualSpendCount = 0;
-
-  clientBudgets.forEach((budget) => {
-    let budgetContributed = false;
-    const hasConfirmedActualSpend = Number.isFinite(Number(budget.actualSpend));
-    const actualSpendDate = budget.actualSpendConfirmedAt || budget.endDate;
-
-    if (hasConfirmedActualSpend && (filterMode === 'all' || isDateInPeriod(actualSpendDate))) {
-      adSpendFromBudgets += Number(budget.actualSpend);
-      budgetContributed = true;
-      confirmedActualSpendCount++;
-    } else if (!hasConfirmedActualSpend) {
-      const historyList =
-        budget.rechargeHistory && budget.rechargeHistory.length > 0
-          ? budget.rechargeHistory
-          : [
-              {
-                id: `initial-${budget.id}`,
-                date: budget.startDate || budget.createdAt || todayStr,
-                amount: budget.amount,
-                expectedDays: budget.expectedDays,
-                startDate: budget.startDate,
-                endDate: budget.endDate
-              }
-            ];
-
-      historyList.forEach((hist) => {
-        if (filterMode === 'all' || isDateInPeriod(hist.date) || isDateInPeriod(hist.startDate)) {
-          adSpendFromBudgets += hist.amount;
-          budgetContributed = true;
-        }
-      });
-    }
-
-    if (budgetContributed || filterMode === 'all') {
-      adSpendCampaignsCount++;
-    }
+  let pendingCycleCount = 0;
+  clientBudgets.forEach(budget => {
+    const totals = getBudgetCycleTotals(getBudgetRechargeHistory(budget), isDateInPeriod);
+    confirmedSpend += totals.confirmed;
+    pendingPlannedSpend += totals.unconfirmedPlanned;
+    confirmedActualSpendCount += totals.confirmedCount;
+    pendingCycleCount += totals.pendingCount;
+    if (totals.confirmedCount || totals.pendingCount) adSpendCampaignsCount++;
   });
 
-  const adSpendPaymentRecords = filteredPayments.filter((p) => p.category === 'ad_spend');
-  const adSpendFromPayments = adSpendPaymentRecords
-    .reduce((sum, p) => sum + getPaymentCollectedAmount(p), 0);
-
-  // Explicit spend records are the source of truth. Budget history is a funding estimate fallback.
-  const hasActualSpendRecords = adSpendPaymentRecords.length > 0 || confirmedActualSpendCount > 0;
-  const totalAdSpend = adSpendPaymentRecords.length > 0 ? adSpendFromPayments : adSpendFromBudgets;
+  // Legacy manual spend payments have no cycle ID, so don't add these on top
+  // of confirmed cycles: they may represent the same spend.
+  const adSpendPaymentRecords = filteredPayments.filter(p => p.category === 'ad_spend');
+  const adSpendFromPayments = adSpendPaymentRecords.reduce((sum, p) => sum + getPaymentCollectedAmount(p), 0);
+  const usesLegacySpendPayments = confirmedActualSpendCount === 0 && adSpendPaymentRecords.length > 0;
+  const totalAdSpend = roundBudgetMoney(usesLegacySpendPayments ? adSpendFromPayments : confirmedSpend);
 
   // 2. Media Buying Fees (اللي العميل دفعهولك)
   const mediaBuyingPayments = useMemo(() => {
@@ -500,9 +481,10 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
       <FinancialKpiCards
         totalAdSpend={totalAdSpend}
         adSpendCampaignsCount={adSpendCampaignsCount}
-        adSpendFromPayments={adSpendFromPayments}
-        adSpendFromBudgets={adSpendFromBudgets}
-        hasActualSpendRecords={hasActualSpendRecords}
+        pendingPlannedSpend={roundBudgetMoney(pendingPlannedSpend)}
+        pendingCycleCount={pendingCycleCount}
+        usesLegacySpendPayments={usesLegacySpendPayments}
+        hasExcludedLegacyPayments={confirmedActualSpendCount > 0 && adSpendPaymentRecords.length > 0}
         totalFeesPaid={totalFeesPaid}
         totalFeesPending={totalFeesPending}
         totalFeesOverdue={totalFeesOverdue}
@@ -643,20 +625,9 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
             const isPaused = budget.status === 'paused';
 
             // Calculate history list & cumulative amount
-            const historyList = (budget.rechargeHistory && budget.rechargeHistory.length > 0)
-              ? budget.rechargeHistory
-              : [
-                  {
-                    id: `initial-${budget.id}`,
-                    date: budget.startDate || budget.createdAt || todayStr,
-                    amount: budget.amount,
-                    expectedDays: budget.expectedDays,
-                    startDate: budget.startDate,
-                    endDate: budget.endDate,
-                    notes: budget.notes || 'الميزانية الأولية للحملة',
-                    type: 'initial' as const
-                  }
-                ];
+            const historyList = getBudgetRechargeHistory(budget);
+            const currentCycle = historyList[historyList.length - 1];
+            const { confirmed, confirmedCount, pendingCount } = getBudgetCycleTotals(historyList);
             const totalCumulativeAmount = historyList.reduce((sum, h) => sum + (Number(h.amount) || 0), 0);
 
             // Card Styling based on status/days
@@ -776,12 +747,13 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
                     </div>
                   </div>
 
-                  {Number.isFinite(Number(budget.actualSpend)) && (
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between gap-3 text-xs">
-                      <span className="font-bold text-emerald-800">الصرف الفعلي المؤكد:</span>
-                      <span className="font-black text-emerald-950">{Number(budget.actualSpend).toLocaleString()} EGP</span>
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-bold text-emerald-800">إجمالي الصرف الفعلي المؤكد:</span>
+                      <span className="font-black text-emerald-950">{confirmed.toLocaleString()} EGP</span>
                     </div>
-                  )}
+                    <p className="text-[10px] text-emerald-700">{confirmedCount} شحنة مؤكدة{pendingCount > 0 ? ` • ${pendingCount} شحنة لم يتأكد صرفها` : ''}</p>
+                  </div>
 
                   {/* Warning Messages */}
                   {!isPaused && !isCompleted && (isToday || isExpired || isWarning || isNeedsRecharge) && (
@@ -835,7 +807,7 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
                       </button>
                     )}
 
-                    {userRole !== 'client' && (isToday || isExpired || isCompleted) && (
+                    {userRole !== 'client' && (isToday || isExpired || isCompleted || isPaused || isNeedsRecharge) && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -845,7 +817,7 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
                         className="flex-1 sm:flex-initial px-3.5 py-2.5 sm:py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold rounded-xl text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>{Number.isFinite(Number(budget.actualSpend)) ? 'تعديل الصرف الفعلي' : 'تأكيد الصرف الفعلي'}</span>
+                        <span>{hasBudgetActualSpend(currentCycle.actualSpend) ? 'تعديل صرف الشحنة الحالية' : 'تأكيد صرف الشحنة الحالية'}</span>
                       </button>
                     )}
 
@@ -1143,7 +1115,7 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
       {/* RECHARGE MODAL */}
       {rechargingBudget && userRole !== 'client' && (
         <div className="fixed inset-0 bg-[#2D2D2A]/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-[#F9F8F6] border border-[#E5E5E0] rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-lg flex flex-col shadow-2xl animate-in fade-in zoom-in-95">
+          <div className="bg-[#F9F8F6] border border-[#E5E5E0] rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-lg max-h-[92vh] flex flex-col shadow-2xl animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between border-b border-[#E5E5E0] pb-3 shrink-0">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-[#5A5A40]/10 rounded-xl">
@@ -1166,7 +1138,7 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
               </button>
             </div>
 
-            <form id="rechargeForm" onSubmit={handleRechargeSubmit} className="py-4 space-y-3.5 text-xs">
+            <form id="rechargeForm" onSubmit={handleRechargeSubmit} className="py-4 space-y-3.5 text-xs overflow-y-auto min-h-0">
               {/* Alert Info with Previous Budget Context */}
               <div className="p-3 bg-[#5A5A40]/10 border border-[#5A5A40]/20 rounded-2xl text-[#2D2D2A] text-xs space-y-1.5">
                 <div className="flex items-center justify-between font-bold text-[#5A5A40]">
@@ -1181,8 +1153,24 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
                   <span>من {rechargingBudget.startDate} إلى {rechargingBudget.endDate}</span>
                 </div>
                 <p className="text-[10px] text-[#8E8E85] pt-1.5 border-t border-[#5A5A40]/15">
-                  💡 سيتم أرشفة الميزانية القديمة تلقائياً في السجل التاريخي دون فقدانها، وتحديث تنبيهات الشحن الجديد.
+                  سجلي الصرف الفعلي للشحنة السابقة فقط. يمكن تركه فارغًا واستكماله لاحقًا من السجل.
                 </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#2D2D2A] font-bold mb-1">الصرف الفعلي للشحنة السابقة (EGP)</label>
+                  <input type="number" min="0" step="0.01" value={rechargeActualSpend}
+                    onChange={e => setRechargeActualSpend(e.target.value === '' ? '' : Number(e.target.value))}
+                    placeholder="غير مؤكد"
+                    className="w-full bg-white border border-[#E5E5E0] rounded-xl px-3.5 py-2 outline-none focus:border-[#5A5A40]" />
+                </div>
+                <div>
+                  <label className="block text-[#2D2D2A] font-bold mb-1">آخر يوم تشغيل للشحنة السابقة *</label>
+                  <input type="date" required min={previousCycle?.startDate} max={[todayStr, rechargeStartDate || todayStr].sort()[0]}
+                    value={rechargeActualEndDate} onChange={e => setRechargeActualEndDate(e.target.value)}
+                    className="w-full bg-white border border-[#E5E5E0] rounded-xl px-3.5 py-2 outline-none focus:border-[#5A5A40]" />
+                </div>
               </div>
 
               {/* Start Date */}
@@ -1191,7 +1179,11 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
                 <input
                   type="date"
                   value={rechargeStartDate}
-                  onChange={(e) => setRechargeStartDate(e.target.value)}
+                  min={previousCycle?.startDate}
+                  onChange={(e) => {
+                    setRechargeStartDate(e.target.value);
+                    if (e.target.value && rechargeActualEndDate > e.target.value) setRechargeActualEndDate(e.target.value);
+                  }}
                   className="w-full bg-white border border-[#E5E5E0] rounded-xl px-3.5 py-2 text-[#2D2D2A] outline-none focus:border-[#5A5A40]"
                   required
                 />
@@ -1281,12 +1273,12 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
       )}
 
       {/* FINAL ACTUAL SPEND CONFIRMATION */}
-      {finalizingBudget && userRole !== 'client' && (
+      {finalizingBudget && finalizingCycle && userRole !== 'client' && (
         <div className="fixed inset-0 bg-[#2D2D2A]/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-white border border-[#E5E5E0] rounded-3xl p-5 sm:p-6 w-full max-w-md shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between gap-3 border-b border-[#E5E5E0] pb-3">
               <div>
-                <h3 className="font-extrabold text-[#2D2D2A] text-base">تأكيد الصرف الفعلي للحملة</h3>
+                <h3 className="font-extrabold text-[#2D2D2A] text-base">تأكيد الصرف الفعلي للشحنة</h3>
                 <p className="text-[11px] text-[#8E8E85] mt-0.5">
                   {finalizingBudget.campaignName || 'الحملة الإعلانية'}
                 </p>
@@ -1304,13 +1296,13 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
               <div className="bg-[#F9F8F6] border border-[#E5E5E0] rounded-xl p-3">
                 <span className="text-[10px] text-[#8E8E85] block">المخطط للمدة</span>
                 <strong className="text-[#2D2D2A]">
-                  {(finalizingBudget.plannedTotalBudget ?? finalizingBudget.amount).toLocaleString()} EGP
+                  {(finalizingCycle.plannedTotalBudget ?? finalizingCycle.amount).toLocaleString()} EGP
                 </strong>
               </div>
               <div className="bg-[#F9F8F6] border border-[#E5E5E0] rounded-xl p-3">
                 <span className="text-[10px] text-[#8E8E85] block">الفترة</span>
                 <strong className="text-[#2D2D2A]">
-                  {finalizingBudget.startDate} → {finalizingBudget.endDate}
+                  {finalizingCycle.startDate} → {finalizingCycle.endDate}
                 </strong>
               </div>
             </div>
@@ -1331,8 +1323,14 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
                   autoFocus
                 />
               </div>
+              <div>
+                <label className="block text-xs font-extrabold text-[#2D2D2A] mb-1">آخر يوم تشغيل فعلي *</label>
+                <input type="date" min={finalizingCycle.startDate} max={finalEndMax} required
+                  value={finalActualEndDate} onChange={e => setFinalActualEndDate(e.target.value)}
+                  className="w-full bg-white border border-[#E5E5E0] rounded-xl px-3.5 py-2.5 outline-none focus:border-[#5A5A40]" />
+              </div>
               <p className="text-[10px] text-[#8E8E85] leading-relaxed">
-                بعد التأكيد، إجماليات Ad Spend هتستخدم الرقم الفعلي ده بدل الميزانية المخططة للحملة، والحملة هتتحول لمكتملة.
+                هيتحسب الرقم الفعلي للشحنة دي فقط ضمن إجمالي Ad Spend. تأكيد الشحنة الحالية يكملها، وتعديل شحنة قديمة مش هيغير حالة الحملة.
               </p>
               <div className="flex gap-2 pt-1">
                 <button
@@ -1423,20 +1421,8 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
                 const isNeedsRecharge = viewingDetailsBudget.status === 'needs_recharge';
                 const isPaused = viewingDetailsBudget.status === 'paused';
 
-                const historyList = (viewingDetailsBudget.rechargeHistory && viewingDetailsBudget.rechargeHistory.length > 0)
-                  ? viewingDetailsBudget.rechargeHistory
-                  : [
-                      {
-                        id: `initial-${viewingDetailsBudget.id}`,
-                        date: viewingDetailsBudget.startDate || viewingDetailsBudget.createdAt || todayStr,
-                        amount: viewingDetailsBudget.amount,
-                        expectedDays: viewingDetailsBudget.expectedDays,
-                        startDate: viewingDetailsBudget.startDate,
-                        endDate: viewingDetailsBudget.endDate,
-                        notes: viewingDetailsBudget.notes || 'الميزانية الأولية للحملة',
-                        type: 'initial' as const
-                      }
-                    ];
+                const historyList = getBudgetRechargeHistory(viewingDetailsBudget);
+                const { confirmed, confirmedCount, pendingCount } = getBudgetCycleTotals(historyList);
                 const totalCumulativeAmount = historyList.reduce((sum, h) => sum + (Number(h.amount) || 0), 0);
 
                 let statusBadge = {
@@ -1518,21 +1504,13 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
                       </div>
                     </div>
 
-                    {Number.isFinite(Number(viewingDetailsBudget.actualSpend)) && (
-                      <div className="bg-emerald-50 border border-emerald-200 p-3.5 rounded-2xl flex items-center justify-between gap-3 shadow-2xs">
-                        <div>
-                          <span className="text-[10px] font-bold text-emerald-700 block">الصرف الفعلي المؤكد للحملة</span>
-                          <span className="text-lg font-black text-emerald-950">
-                            {Number(viewingDetailsBudget.actualSpend).toLocaleString()} EGP
-                          </span>
-                        </div>
-                        {viewingDetailsBudget.actualSpendConfirmedAt && (
-                          <span className="text-[10px] font-bold text-emerald-700">
-                            تم التأكيد: {viewingDetailsBudget.actualSpendConfirmedAt}
-                          </span>
-                        )}
+                    <div className="bg-emerald-50 border border-emerald-200 p-3.5 rounded-2xl flex items-center justify-between gap-3">
+                      <div>
+                        <span className="text-[10px] font-bold text-emerald-700 block">إجمالي الصرف الفعلي المؤكد للحملة</span>
+                        <span className="text-lg font-black text-emerald-950">{confirmed.toLocaleString()} EGP</span>
                       </div>
-                    )}
+                      <span className="text-[10px] font-bold text-emerald-700">{confirmedCount} مؤكدة • {pendingCount} غير مؤكدة</span>
+                    </div>
 
                     {/* Operational Notes */}
                     {viewingDetailsBudget.notes && (
@@ -1615,6 +1593,22 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
                                 </div>
                               </div>
 
+                              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5E0] pt-2">
+                                <div>
+                                  <span className="text-[10px] text-[#8E8E85] block">الصرف الفعلي للشحنة</span>
+                                  <strong className={hasBudgetActualSpend(rec.actualSpend) ? 'text-emerald-800' : 'text-amber-700'}>
+                                    {hasBudgetActualSpend(rec.actualSpend) ? `${rec.actualSpend.toLocaleString()} EGP` : 'لم يسجل بعد'}
+                                  </strong>
+                                  {rec.actualEndDate && <span className="block text-[10px] text-[#8E8E85]">آخر يوم تشغيل: {rec.actualEndDate}</span>}
+                                </div>
+                                {userRole !== 'client' && onUpdateBudgetAlarm && (
+                                  <button type="button" onClick={() => handleOpenFinalizeSpend(viewingDetailsBudget, rec.id)}
+                                    className="px-3 py-1.5 rounded-lg border border-emerald-200 text-emerald-800 bg-emerald-50 font-bold">
+                                    {hasBudgetActualSpend(rec.actualSpend) ? 'تعديل الصرف' : 'تسجيل الصرف'}
+                                  </button>
+                                )}
+                              </div>
+
                               {rec.notes && (
                                 <div className="text-[11px] text-[#2D2D2A] bg-[#F9F8F6] p-2 rounded-xl border border-[#E5E5E0]/70 mt-1">
                                   <span className="font-bold text-[#8E8E85] text-[9px] block">ملاحظات العملية:</span>
@@ -1647,3 +1641,4 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
     </div>
   );
 };
+

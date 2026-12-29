@@ -5,9 +5,10 @@ import { UserRole } from '../../../types';
 interface FinancialKpiCardsProps {
   totalAdSpend: number;
   adSpendCampaignsCount: number;
-  adSpendFromPayments: number;
-  adSpendFromBudgets: number;
-  hasActualSpendRecords: boolean;
+  pendingPlannedSpend: number;
+  pendingCycleCount: number;
+  usesLegacySpendPayments: boolean;
+  hasExcludedLegacyPayments: boolean;
   totalFeesPaid: number;
   totalFeesPending: number;
   totalFeesOverdue: number;
@@ -24,9 +25,10 @@ interface FinancialKpiCardsProps {
 export const FinancialKpiCards: React.FC<FinancialKpiCardsProps> = ({
   totalAdSpend,
   adSpendCampaignsCount,
-  adSpendFromPayments,
-  adSpendFromBudgets,
-  hasActualSpendRecords,
+  pendingPlannedSpend,
+  pendingCycleCount,
+  usesLegacySpendPayments,
+  hasExcludedLegacyPayments,
   totalFeesPaid,
   totalFeesPending,
   totalFeesOverdue,
@@ -40,11 +42,20 @@ export const FinancialKpiCards: React.FC<FinancialKpiCardsProps> = ({
   urgentCampaignsCount = 0
 }) => {
   const isEmployee = userRole === 'employee';
-  const hasActualSpend = hasActualSpendRecords;
-  const spendLabel = hasActualSpend ? 'Actual Ad Spend' : 'Budget Funding';
-  const spendDescription = hasActualSpend
-    ? `صرف فعلي مسجل${adSpendFromBudgets > 0 ? ` • شحنات ${adSpendFromBudgets.toLocaleString()} EGP` : ''}`
-    : 'إجمالي شحنات الميزانية المسجلة (ليس صرف المنصة الفعلي)';
+  const spendLabel = 'Actual Ad Spend';
+  const spendDescription = usesLegacySpendPayments ? 'من سجلات الصرف اليدوية' : 'إجمالي الصرف المؤكد حسب نهاية الشحنة';
+  const spendDetails = (
+    <>
+      {pendingCycleCount > 0 && (
+        <p className="text-[10px] text-amber-700 font-medium mt-1">
+          {pendingCycleCount} شحنة غير مؤكدة • مخطط {pendingPlannedSpend.toLocaleString()} EGP (غير محسوبة)
+        </p>
+      )}
+      {hasExcludedLegacyPayments && (
+        <p className="text-[10px] text-[#8E8E85] mt-1">الدفعات اليدوية غير مضافة لتجنب التكرار</p>
+      )}
+    </>
+  );
 
   if (isEmployee) {
     return (
@@ -66,6 +77,7 @@ export const FinancialKpiCards: React.FC<FinancialKpiCardsProps> = ({
             <p className="text-[10px] sm:text-[11px] text-[#8E8E85] font-medium mt-0.5 line-clamp-1">
               {spendDescription}
             </p>
+            {spendDetails}
           </div>
         </div>
 
@@ -153,6 +165,7 @@ export const FinancialKpiCards: React.FC<FinancialKpiCardsProps> = ({
           <p className="text-[10px] sm:text-[11px] text-[#8E8E85] font-medium mt-0.5 line-clamp-1">
             {spendDescription} ({adSpendCampaignsCount} حملات)
           </p>
+          {spendDetails}
         </div>
       </div>
 
@@ -208,3 +221,4 @@ export const FinancialKpiCards: React.FC<FinancialKpiCardsProps> = ({
     </div>
   );
 };
+

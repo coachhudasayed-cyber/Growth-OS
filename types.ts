@@ -59,6 +59,9 @@ export interface BudgetRechargeRecord {
   endDate: string;       // تاريخ الانتهاء
   notes?: string;        // ملاحظات الشحن/الميزانية
   type?: 'initial' | 'recharge'; // نوع العملية (أولية أو إعادة شحن)
+  actualSpend?: number; // الصرف الفعلي لهذه الدورة فقط
+  actualSpendConfirmedAt?: string;
+  actualEndDate?: string; // آخر يوم تشغيل فعلي (مستقل عن نهاية الميزانية المخططة)
 }
 
 export interface BudgetAlarm {
@@ -1102,3 +1105,4 @@ export type ClientTab =
   | 'weekly'
   | 'monthly_reports'
   | 'notes';
+
