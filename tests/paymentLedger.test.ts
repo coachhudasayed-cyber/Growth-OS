@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { PaymentRecord } from '../types';
 import {
-  getLedgerPayments, getPaymentActualDate, getPaymentLedger, getPaymentCollectedAmount,
+  getLedgerPayments, getClientFinancialPayments, getPaymentActualDate, getPaymentLedger, getPaymentCollectedAmount,
   getPaymentOutstandingAmount, sortPaymentsNewestFirst
 } from '../lib/financialLogic';
 
@@ -11,7 +11,7 @@ const payment = (id: string, fields: Partial<PaymentRecord> = {}): PaymentRecord
   method: 'cash', status: 'paid', ...fields
 });
 
-test('legacy account payments and client payments with the same category never mix', () => {
+test('legacy account and client payment sources are classified separately', () => {
   const oldAccount = payment('account', { agreementId: 'agr-1', category: 'media_buying_fees' });
   const oldClient = payment('client', { category: 'media_buying_fees', amount: 500 });
   const emptyAgreement = payment('account-without-contract', { agreementId: '' });
@@ -46,4 +46,23 @@ test('ordering uses the payment date, stable ties and a legacy date fallback, wi
   assert.deepEqual(sortPaymentsNewestFirst(records).map(p => p.id), ['new','same-new','same-old','fallback','old']);
   assert.equal(records[0].id, 'old');
   assert.equal(getPaymentActualDate(records[4]), '2026-12-25');
+});
+
+test('Accounts is a one-way mirror into each client’s Financial Tracking, without copies', () => {
+  const account = payment('account', { ledger: 'accounts', date: '2027-01-01', amount: 500 });
+  const legacy = payment('legacy-account', { agreementId: '', date: '2026-12-28', amount: 300 });
+  const client = payment('team', { ledger: 'client_financial', date: '2027-01-02', amount: 200 });
+  const other = payment('other', { ledger: 'accounts', clientId: 'brand-b' });
+  const records = [legacy, account, client, other];
+  const accounts = getLedgerPayments(records, 'accounts');
+  const financial = getClientFinancialPayments(records, 'brand-a');
+  assert.deepEqual(accounts.map(p => p.id), ['account', 'legacy-account', 'other']);
+  assert.deepEqual(financial.map(p => p.id), ['team', 'account', 'legacy-account']);
+  assert.equal(financial[1], account);
+  assert.equal(financial.reduce((sum, p) => sum + getPaymentCollectedAmount(p), 0), 1000);
+  assert.equal(accounts.some(p => p.id === 'team'), false);
+  assert.deepEqual(getClientFinancialPayments(records, 'brand-b').map(p => p.id), ['other']);
+  const updated = records.map(p => p.id === 'account' ? { ...p, amount: 750 } : p);
+  assert.equal(getClientFinancialPayments(updated, 'brand-a').find(p => p.id === 'account')?.amount, 750);
+  assert.equal(getClientFinancialPayments(updated.filter(p => p.id !== 'account'), 'brand-a').some(p => p.id === 'account'), false);
 });

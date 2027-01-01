@@ -26,7 +26,7 @@ import { calculateBudgetEndDate, getBudgetDaysRemaining, isBudgetRechargeUrgent,
   getBudgetRechargeHistory, getBudgetCycleTotals, hasBudgetActualSpend,
   getBudgetCycleAccountingDate, recordBudgetCycleSpend, rechargeBudget, roundBudgetMoney } from '../../lib/budgetLogic';
 import { formatLocalDate } from '../../lib/dateUtils';
-import { getPaymentCollectedAmount, getPaymentOutstandingAmount, getPaymentActualDate, getLedgerPayments } from '../../lib/financialLogic';
+import { getPaymentCollectedAmount, getPaymentOutstandingAmount, getPaymentActualDate, getClientFinancialPayments } from '../../lib/financialLogic';
 import { FinancialPeriodFilter, MonthOption } from './financial/FinancialPeriodFilter';
 import { FinancialKpiCards } from './financial/FinancialKpiCards';
 import { WeeklyPaymentsSection } from './financial/WeeklyPaymentsSection';
@@ -296,7 +296,7 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
   // --- FINANCIAL TRACKING LOGIC & CALCULATIONS ---
   // Payments for this client
   const clientPayments = useMemo(() => {
-    return getLedgerPayments(payments, 'client_financial', clientId);
+    return getClientFinancialPayments(payments, clientId);
   }, [payments, clientId]);
 
   // Available months calculation

@@ -13,7 +13,7 @@ import {
   PieChart
 } from 'lucide-react';
 import { PaymentRecord, PaymentStatus, UserRole } from '../../../types';
-import { normalizePaymentAmounts, sortPaymentsNewestFirst } from '../../../lib/financialLogic';
+import { normalizePaymentAmounts, sortPaymentsNewestFirst, getPaymentLedger } from '../../../lib/financialLogic';
 import { formatLocalDate } from '../../../lib/dateUtils';
 
 const PAYMENT_URL_PATTERN = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
@@ -146,7 +146,7 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
 
   // Open Edit Modal
   const handleOpenEdit = (pay: PaymentRecord) => {
-    if (userRole === 'employee') return;
+    if (userRole === 'employee' || getPaymentLedger(pay) === 'accounts') return;
     setEditingPayment(pay);
     setFormTitle(pay.title || 'مستحقات ميديا بايينج');
     setFormAmount(pay.amount || '');
@@ -175,6 +175,7 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
   // Submit Add / Edit
   const handleSubmitForm = (e: React.FormEvent) => {
     e.preventDefault();
+    if (userRole === 'employee' || (editingPayment && getPaymentLedger(editingPayment) === 'accounts')) return;
     const numAmount = Number(formAmount);
     const partialPaid = Number(formPaidAmount);
     if (!Number.isFinite(numAmount) || numAmount <= 0) {
@@ -236,7 +237,7 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
 
   // Quick Status Cycle (paid -> partial -> pending)
   const handleCycleStatus = (pay: PaymentRecord) => {
-    if (userRole !== 'admin' || !onUpdatePaymentStatus) return;
+    if (userRole !== 'admin' || !onUpdatePaymentStatus || getPaymentLedger(pay) === 'accounts') return;
     const nextMap: Record<string, PaymentStatus> = {
       paid: 'partial',
       partial: 'pending',
@@ -250,7 +251,7 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
   // Confirm Delete
   const handleConfirmDelete = () => {
     if (userRole === 'employee') return;
-    if (deletingPayment && onDeletePayment) {
+    if (deletingPayment && getPaymentLedger(deletingPayment) !== 'accounts' && onDeletePayment) {
       onDeletePayment(deletingPayment.id);
       setDeletingPayment(null);
     }
@@ -353,6 +354,8 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
       ) : (
         <div className="space-y-3">
           {filteredPayments.map((pay) => {
+            const fromAccounts = getPaymentLedger(pay) === 'accounts';
+            const canCycleStatus = userRole === 'admin' && !fromAccounts;
             const isPartial = pay.status === 'partial';
             const isPaid = pay.status === 'paid';
             const isPending = pay.status === 'pending' || pay.status === 'overdue';
@@ -395,6 +398,11 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
                       <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
                         Media Buying Fees
                       </span>
+                      {fromAccounts && userRole === 'admin' && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F5F5F0] text-[#5A5A40] shrink-0" title="يتم تعديل الدفعة من Accounts">
+                          Accounts
+                        </span>
+                      )}
                     </div>
 
                     {/* Period: من يوم كام ليوم كام & Method */}
@@ -453,10 +461,10 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => handleCycleStatus(pay)}
-                      disabled={userRole === 'employee'}
-                      title={userRole !== 'employee' ? 'اضغط لتغيير الحالة' : undefined}
+                      disabled={!canCycleStatus}
+                      title={canCycleStatus ? 'اضغط لتغيير الحالة' : fromAccounts && userRole === 'admin' ? 'يتم تعديل الدفعة من Accounts' : undefined}
                       className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition ${
-                        userRole !== 'employee' ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
+                        canCycleStatus ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
                       } ${
                         isPaid
                           ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
@@ -477,8 +485,8 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
                       </span>
                     </button>
 
-                    {/* Edit & Delete for Admin / Client */}
-                    {userRole !== 'employee' && (
+                    {/* Accounts entries remain editable in Accounts, their source of truth. */}
+                    {userRole !== 'employee' && !fromAccounts && (
                       <div className="flex items-center gap-0.5 bg-[#F9F8F6] p-0.5 rounded-xl border border-[#E5E5E0]">
                         <button
                           onClick={() => handleOpenEdit(pay)}
