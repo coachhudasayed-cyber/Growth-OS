@@ -395,9 +395,6 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
                         {pay.title || 'مستحقات ميديا بايينج'}
                       </h4>
 
-                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                        Media Buying Fees
-                      </span>
                       {fromAccounts && userRole === 'admin' && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F5F5F0] text-[#5A5A40] shrink-0" title="يتم تعديل الدفعة من Accounts">
                           Accounts
