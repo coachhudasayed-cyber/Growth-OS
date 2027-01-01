@@ -8,7 +8,7 @@ import {
 import { supabase } from './supabase';
 import { addCalendarDays, differenceInCalendarDays, formatLocalDate } from './dateUtils';
 import { calculateBudgetEndDate, getBudgetRechargeHistory, rechargeBudget } from './budgetLogic';
-import { normalizePaymentAmounts } from './financialLogic';
+import { normalizePaymentAmounts, getPaymentLedger } from './financialLogic';
 import { applyBrandAuditSchema, BrandAuditSchema, extractBrandAuditSchema } from './brandAuditSchema';
 import { MASTER_TEMPLATE_CLIENT_ID } from './templateSource';
 
@@ -131,7 +131,7 @@ export function useAppData() {
     savedRecords.current = new Map(rows
       .filter(row => profileResult.data.role !== 'client'
         || row.collection === 'clientDailyReports'
-        || (row.collection === 'payments' && (row.data as PaymentRecord).category !== 'ad_spend')
+        || (row.collection === 'payments' && getPaymentLedger(row.data as PaymentRecord) === 'client_financial' && (row.data as PaymentRecord).category !== 'ad_spend')
         || (row.collection === 'notes'
           && (row.data as NoteItem).authorRole === 'client'
           && (!(row.data as NoteItem).authorId || (row.data as NoteItem).authorId === userId)))
@@ -218,7 +218,7 @@ export function useAppData() {
     const add = (collection: string, recordId: string, clientId: string | null, data: unknown) => {
       if (writableCollections && !writableCollections.has(collection)) return;
       if (currentUser?.role === 'client') {
-        if (collection === 'payments' && (data as PaymentRecord).category === 'ad_spend') return;
+        if (collection === 'payments' && ((data as PaymentRecord).category === 'ad_spend' || getPaymentLedger(data as PaymentRecord) === 'accounts')) return;
         if (collection === 'notes') {
           const note = data as NoteItem;
           if (note.authorRole !== 'client' || (note.authorId && note.authorId !== currentUser.id)) return;
@@ -628,7 +628,7 @@ export function useAppData() {
 
   const deleteAgreement = async (id: string) => {
     const linkedPaymentIds = payments
-      .filter(payment => payment.agreementId === id)
+      .filter(payment => getPaymentLedger(payment) === 'accounts' && payment.agreementId === id)
       .map(payment => payment.id);
 
     const previousRecords = new Map(savedRecords.current);
@@ -653,7 +653,7 @@ export function useAppData() {
       });
       savedRecords.current.delete(`agreements:${id}`);
 
-      setPayments(prev => prev.filter(payment => payment.agreementId !== id));
+      setPayments(prev => prev.filter(payment => getPaymentLedger(payment) !== 'accounts' || payment.agreementId !== id));
       setAgreements(prev => prev.filter(agreement => agreement.id !== id));
       setSyncError('');
     } catch (err) {
@@ -673,6 +673,8 @@ export function useAppData() {
     );
     const newPay: PaymentRecord = {
       ...paymentData,
+      ledger: paymentData.ledger || getPaymentLedger({ ...paymentData, id: '' }),
+      createdAt: paymentData.createdAt || new Date().toISOString(),
       amount: Number(paymentData.amount),
       ...normalized,
       id: `pay-${crypto.randomUUID()}`
@@ -690,6 +692,7 @@ export function useAppData() {
         : p.paidAmount;
       return {
         ...p,
+        ledger: getPaymentLedger(p),
         status,
         ...normalizePaymentAmounts(Number(p.amount), status, partialPaid)
       };
@@ -704,6 +707,7 @@ export function useAppData() {
       const merged = {
         ...p,
         ...updatedData,
+        ledger: getPaymentLedger(p),
         brandName
       };
       return {

@@ -26,7 +26,7 @@ import { calculateBudgetEndDate, getBudgetDaysRemaining, isBudgetRechargeUrgent,
   getBudgetRechargeHistory, getBudgetCycleTotals, hasBudgetActualSpend,
   getBudgetCycleAccountingDate, recordBudgetCycleSpend, rechargeBudget, roundBudgetMoney } from '../../lib/budgetLogic';
 import { formatLocalDate } from '../../lib/dateUtils';
-import { getPaymentCollectedAmount, getPaymentOutstandingAmount } from '../../lib/financialLogic';
+import { getPaymentCollectedAmount, getPaymentOutstandingAmount, getPaymentActualDate, getLedgerPayments } from '../../lib/financialLogic';
 import { FinancialPeriodFilter, MonthOption } from './financial/FinancialPeriodFilter';
 import { FinancialKpiCards } from './financial/FinancialKpiCards';
 import { WeeklyPaymentsSection } from './financial/WeeklyPaymentsSection';
@@ -81,7 +81,8 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
   onUpdatePaymentStatus,
   onDeletePayment
 }) => {
-  const clientBudgets = budgetAlarms.filter((b) => b.clientId === clientId);
+  const clientBudgets = useMemo(() => budgetAlarms.filter(b => b.clientId === clientId)
+    .sort((a, b) => b.startDate.localeCompare(a.startDate) || a.id.localeCompare(b.id)), [budgetAlarms, clientId]);
 
   const todayStr = formatLocalDate();
 
@@ -295,7 +296,7 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
   // --- FINANCIAL TRACKING LOGIC & CALCULATIONS ---
   // Payments for this client
   const clientPayments = useMemo(() => {
-    return (payments || []).filter((p) => p.clientId === clientId);
+    return getLedgerPayments(payments, 'client_financial', clientId);
   }, [payments, clientId]);
 
   // Available months calculation
@@ -305,7 +306,8 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
     monthSet.add(currentM);
 
     clientPayments.forEach((p) => {
-      if (p.date) monthSet.add(p.date.slice(0, 7));
+      const date = getPaymentActualDate(p);
+      if (date) monthSet.add(date.slice(0, 7));
     });
     clientBudgets.forEach((b) => {
       if (b.startDate) monthSet.add(b.startDate.slice(0, 7));
@@ -362,7 +364,7 @@ export const AdsBudgetTab: React.FC<AdsBudgetTabProps> = ({
 
   // Filtered Payments
   const filteredPayments = useMemo(() => {
-    return clientPayments.filter((p) => isDateInPeriod(p.date));
+    return clientPayments.filter((p) => isDateInPeriod(getPaymentActualDate(p)));
   }, [clientPayments, filterMode, selectedMonth, customStartDate, customEndDate]);
 
   // Reset filter
