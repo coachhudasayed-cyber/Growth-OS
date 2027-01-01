@@ -96,3 +96,8 @@ export const getLedgerPayments = (payments: readonly PaymentRecord[], ledger: Pa
   sortPaymentsNewestFirst(payments.filter(payment =>
     getPaymentLedger(payment) === ledger && (clientId === undefined || payment.clientId === clientId)
   ));
+
+// Financial Tracking includes the client's own entries and its Accounts
+// payments, as a view of the same records (never a second payment).
+export const getClientFinancialPayments = (payments: readonly PaymentRecord[], clientId: string): PaymentRecord[] =>
+  sortPaymentsNewestFirst(payments.filter(payment => payment.clientId === clientId));
