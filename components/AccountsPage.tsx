@@ -28,7 +28,9 @@ import {
   getInstallmentAmount,
   getPaymentCollectedAmount as calculateCollectedAmount,
   getPaymentOutstandingAmount,
-  normalizePaymentAmounts
+  normalizePaymentAmounts,
+  getPaymentActualDate,
+  getLedgerPayments
 } from '../lib/financialLogic';
 
 const ARABIC_DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -90,10 +92,6 @@ export const calculatePeriodDates = (
   };
 };
 
-export const getPaymentActualDate = (p: PaymentRecord): string => {
-  return p.date || p.periodEndDate || p.periodStartDate || (p.createdAt ? p.createdAt.split('T')[0] : '');
-};
-
 export const getPaymentCollectedAmount = (p: PaymentRecord): number => {
   return calculateCollectedAmount(p);
 };
@@ -114,7 +112,7 @@ interface AccountsPageProps {
 export const AccountsPage: React.FC<AccountsPageProps> = ({
   clients,
   agreements,
-  payments,
+  payments: allPayments,
   onAddAgreement,
   onUpdateAgreement,
   onDeleteAgreement,
@@ -123,6 +121,12 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
   onUpdatePayment,
   onDeletePayment
 }) => {
+  // The personal Accounts ledger is independent of the client financial ledger.
+  // Use the same filtered list for every KPI, agreement total, filter, and history.
+  const payments = useMemo(() => getLedgerPayments(allPayments, 'accounts'), [allPayments]);
+  const sortedAgreements = useMemo(() => [...agreements].sort((a, b) =>
+    b.startDate.localeCompare(a.startDate) || (b.createdAt || '').localeCompare(a.createdAt || '') || a.id.localeCompare(b.id)
+  ), [agreements]);
   const todayYMD = getLocalDateYMD();
   const defaultAutoPeriod = calculatePeriodDates(todayYMD, 7);
 
@@ -212,11 +216,9 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
     })
     .reduce((acc, curr) => acc + getPaymentCollectedAmount(curr), 0);
 
-  // 2. Outstanding media-buying fees across all dates (not limited by the collection date range).
-  // Legacy payments without a category are fee payments; ad spend isn't income owed to us.
+  // 2. Outstanding personal Accounts payments across all dates.
   const outstandingPayments = payments.filter((payment) =>
     (filterClientId === 'all' || payment.clientId === filterClientId) &&
-    (!payment.category || payment.category === 'media_buying_fees') &&
     getPaymentOutstandingAmount(payment) > 0
   );
   const totalOutstandingFees = outstandingPayments.reduce(
@@ -225,30 +227,12 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
   );
   const outstandingClientsCount = new Set(outstandingPayments.map((payment) => payment.clientId)).size;
 
-  // 3. Filtered Payments Logic (By Brand AND Date Range)
-  const filteredPayments = payments.filter((p) => {
-    // Brand check
-    const matchesClient = filterClientId === 'all' || p.clientId === filterClientId;
-
-    // Start Date check
-    let matchesStartDate = true;
-    if (filterStartDate) {
-      const dateToCheck = p.date || p.periodStartDate;
-      if (dateToCheck) {
-        matchesStartDate = dateToCheck >= filterStartDate;
-      }
-    }
-
-    // End Date check
-    let matchesEndDate = true;
-    if (filterEndDate) {
-      const dateToCheck = p.date || p.periodEndDate || p.periodStartDate;
-      if (dateToCheck) {
-        matchesEndDate = dateToCheck <= filterEndDate;
-      }
-    }
-
-    return matchesClient && matchesStartDate && matchesEndDate;
+  // 3. Filtered payments: one date definition for filtering, sorting and monthly income.
+  const filteredPayments = payments.filter(p => {
+    const date = getPaymentActualDate(p);
+    return (filterClientId === 'all' || p.clientId === filterClientId)
+      && (!filterStartDate || (!!date && date >= filterStartDate))
+      && (!filterEndDate || (!!date && date <= filterEndDate));
   });
 
   // Total collected under current active filter
@@ -382,17 +366,18 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
     setAgreementNotes('');
   };
 
-  const handleOpenAddPayment = (agr: Agreement) => {
+  const handleOpenAddPayment = (agr?: Agreement) => {
     setEditingPaymentRecord(null);
-    setPaymentAgreementId(agr.id);
-    setSelectedClientId(agr.clientId);
-    setPaymentAmount(agr.installmentAmount || agr.monthlySalary);
+    const clientId = agr?.clientId || (filterClientId !== 'all' ? filterClientId : clients[0]?.id || '');
+    setPaymentAgreementId(agr?.id || '');
+    setSelectedClientId(clientId);
+    setPaymentAmount(agr ? agr.installmentAmount || agr.monthlySalary : '');
     
     const curToday = getLocalDateYMD();
     setPaymentDate(curToday);
     
     // Default days based on frequency: weekly -> 7, semi_monthly -> 15, monthly -> 30
-    const defaultDays = agr.paymentFrequency === 'weekly' ? 7 : agr.paymentFrequency === 'semi_monthly' ? 15 : 30;
+    const defaultDays = !agr || agr.paymentFrequency === 'weekly' ? 7 : agr.paymentFrequency === 'semi_monthly' ? 15 : 30;
     setDaysCovered(defaultDays);
 
     const autoDates = calculatePeriodDates(curToday, defaultDays);
@@ -401,7 +386,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
 
     setPaymentMethod('InstaPay');
     setPaymentStatus('paid');
-    setPaymentPaidAmount(agr.installmentAmount || agr.monthlySalary);
+    setPaymentPaidAmount(agr ? agr.installmentAmount || agr.monthlySalary : '');
     setPaymentNotes('');
     setFormError('');
     setShowAddPaymentModal(true);
@@ -436,6 +421,10 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
 
   const handleAddPaymentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!editingPaymentRecord && !clients.some(c => c.id === selectedClientId)) {
+      setFormError('اختاري العميل أولاً.');
+      return;
+    }
     const amount = Number(paymentAmount);
     const days = Number(daysCovered);
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -485,7 +474,9 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
         : (clients.find((c) => c.id === selectedClientId)?.brandName || '');
 
       onAddPayment({
-        agreementId: paymentAgreementId || (agreements.find((a) => a.clientId === clientIdToUse)?.id || ''),
+        ledger: 'accounts',
+        category: 'media_buying_fees',
+        agreementId: paymentAgreementId || undefined,
         clientId: clientIdToUse,
         brandName: brandNameToUse,
         date: paymentDate,
@@ -517,7 +508,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
           <div>
             <h1 className="text-lg sm:text-2xl font-extrabold text-[#2D2D2A]">Accounts & Income Tracking</h1>
             <p className="text-[11px] sm:text-xs text-[#8E8E85] mt-0.5 sm:mt-1 font-medium">
-              متابعة الحسابات و الدخل
+              متابعة دخلك وتحصيلاتك المسجلة هنا فقط
             </p>
           </div>
         </div>
@@ -698,7 +689,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {agreements.map((agr) => {
+          {sortedAgreements.map((agr) => {
             // Total collected amount from this brand since working with them
             const totalBrandCollected = payments
               .filter((p) => p.clientId === agr.clientId)
@@ -794,6 +785,10 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
           </h2>
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
+            <button type="button" onClick={() => handleOpenAddPayment()} disabled={!clients.length}
+              className="px-3 py-2 bg-[#E07A48] hover:bg-[#C8662B] disabled:opacity-50 text-white font-bold rounded-xl text-xs flex items-center gap-1">
+              <Plus className="w-3.5 h-3.5" /> تسجيل دفعة
+            </button>
             <span className="text-xs text-[#78786E] font-medium shrink-0">تصفية حسب البراند:</span>
             <select
               value={filterClientId}
@@ -1160,6 +1155,18 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
                   {formError}
                 </div>
               )}
+              {!editingPaymentRecord && !paymentAgreementId ? (
+                <div>
+                  <label className="block text-xs font-semibold text-[#2D2D2A] mb-1">العميل</label>
+                  <select value={selectedClientId} onChange={e => setSelectedClientId(e.target.value)} required
+                    className="w-full bg-white border border-[#E5E5E0] rounded-xl px-4 py-2.5 text-xs font-bold">
+                    <option value="">اختاري العميل</option>
+                    {clients.map(c => <option key={c.id} value={c.id}>{c.brandName}</option>)}
+                  </select>
+                </div>
+              ) : (
+                <p className="text-xs font-bold text-[#2D2D2A]">العميل: {clients.find(c => c.id === selectedClientId)?.brandName || editingPaymentRecord?.brandName}</p>
+              )}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-semibold text-[#2D2D2A]">
@@ -1368,3 +1375,4 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
     </div>
   );
 };
+

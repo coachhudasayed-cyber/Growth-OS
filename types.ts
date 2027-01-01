@@ -117,9 +117,11 @@ export interface DailyWorkLog {
 
 export type PaymentStatus = 'paid' | 'pending' | 'partial' | 'overdue';
 export type PaymentCategory = 'media_buying_fees' | 'ad_spend' | 'combined' | 'other';
+export type PaymentLedger = 'accounts' | 'client_financial';
 
 export interface PaymentRecord {
   id: string;
+  ledger?: PaymentLedger; // Independent Accounts or client Financial Tracking ledger
   agreementId?: string;
   clientId: string;
   brandName: string;

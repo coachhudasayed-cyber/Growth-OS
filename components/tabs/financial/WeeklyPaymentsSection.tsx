@@ -13,7 +13,7 @@ import {
   PieChart
 } from 'lucide-react';
 import { PaymentRecord, PaymentStatus, UserRole } from '../../../types';
-import { normalizePaymentAmounts } from '../../../lib/financialLogic';
+import { normalizePaymentAmounts, sortPaymentsNewestFirst } from '../../../lib/financialLogic';
 import { formatLocalDate } from '../../../lib/dateUtils';
 
 const PAYMENT_URL_PATTERN = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
@@ -213,6 +213,7 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
       });
     } else if (onAddPayment) {
       onAddPayment({
+        ledger: 'client_financial',
         clientId,
         brandName,
         title: formTitle.trim() || 'مستحقات ميديا بايينج',
@@ -256,13 +257,13 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
   };
 
   // Filter logic (status filter)
-  const filteredPayments = payments.filter((p) => {
+  const filteredPayments = sortPaymentsNewestFirst(payments.filter((p) => {
     if (statusFilter === 'all') return true;
     if (statusFilter === 'pending') {
       return p.status === 'pending' || p.status === 'overdue';
     }
     return p.status === statusFilter;
-  });
+  }));
 
   // Counters
   const paidCount = payments.filter((p) => p.status === 'paid').length;
@@ -771,4 +772,5 @@ export const WeeklyPaymentsSection: React.FC<WeeklyPaymentsSectionProps> = ({
     </div>
   );
 };
+
 
